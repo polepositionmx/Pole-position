@@ -195,10 +195,10 @@ ${reg ? "" : '<button class="s" id="acrs">Olvidé mi contraseña</button>'}
 <div class="g" style="grid-template-columns:1fr"><div><b>${fmtT(play())}</b>tiempo de juego</div></div>
 <h3>🏆 Mis trofeos por categoría</h3>${trTable(s)}
 <p style="color:#999;font-size:13px">${s.careers || 0} carrera(s) registradas. Las estadísticas se actualizan al guardar y al terminar cada temporada.</p>
-<button class="p" id="acrank">🏆 Ver ranking global</button>${hasR(myRole, "admin") ? '<button class="s" id="acadm">🛡️ Panel de administración</button>' : ""}
+<button class="p" id="acrank">🏆 Ver ranking global</button><button class="s" id="achem">📰 Hemeroteca de la revista</button>${hasR(myRole, "admin") ? '<button class="s" id="acadm">🛡️ Panel de administración</button>' : ""}
 <p class="mu2" style="user-select:all;word-break:break-all">ID de cuenta: ${esc(U.uid)}</p>
 <button class="s" id="acname" style="margin-top:10px">Cambiar nombre de piloto</button><button class="s" id="acout">Cerrar sesión</button><button class="s" id="acdel" style="background:#3a1517;color:#ff9a95">Eliminar mi cuenta y mis datos</button>`);
-      $$("#acrank").onclick = () => rankView(); const ad = $$("#acadm"); if (ad) ad.onclick = () => adminView();
+      $$("#acrank").onclick = () => rankView(); $$("#achem").onclick = () => { if (window.mgArch) window.mgArch(); }; const ad = $$("#acadm"); if (ad) ad.onclick = () => adminView();
       $$("#acname").onclick = async () => { const n = prompt("Nuevo nombre:", U.displayName || ""); if (n) { await U.updateProfile({ displayName: n.slice(0, 20) }); setBtn(U); await pushAll(); profileView(); } };
       $$("#acout").onclick = async () => { await pushAll(); await auth.signOut(); };
       $$("#acdel").onclick = async () => {

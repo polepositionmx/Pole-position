@@ -24,12 +24,12 @@
     up: ["Subir de categoría es el sueño de todo piloto joven, pero el nivel exigirá adaptarse rápido.", "Los ojos del paddock estarán puestos en cómo se desenvuelve en su nueva casa.", "El salto trae más velocidad, más presión y menos margen de error."],
     ret: ["El paddock despide a una figura que deja huella en la categoría.", "Su asiento ya tiene reemplazo, y la parrilla cambia de cara.", "Se va dejando un recuerdo difícil de igualar."],
     renew: ["El equipo apuesta por la continuidad y por una alineación que ya conoce el auto.", "Las dos partes se muestran satisfechas y miran con optimismo el próximo campeonato.", "La estabilidad suele ser el mejor aliado en un reglamento que no perdona."],
-    prev: ["Será el equipo a batir según los pronósticos, aunque la pista siempre tiene la última palabra.", "Los rivales, por su parte, prometen dar pelea desde la primera ronda."],
-    back: ["Su experiencia puede ser una pieza clave en una parrilla cada vez más joven."],
-    deb: ["Llega sin presión, pero con ganas de dar la sorpresa desde el primer fin de semana."],
-    stat: ["Los números no mienten, aunque la pista siempre tiene la última palabra."],
-    perf: ["El próximo objetivo ya está en el horizonte y el equipo lo sabe."],
-    duel: ["La pista dirá quién tiene la última palabra."],
+    prev: ["Será el equipo a batir según los pronósticos, aunque la pista siempre tiene la última palabra.", "Los rivales, por su parte, prometen dar pelea desde la primera ronda.", "Llega con el auto más completo, pero en la primera carrera todo se pone a prueba.", "La presión será suya: todos esperan que sea el equipo a vencer."],
+    back: ["Su experiencia puede ser una pieza clave en una parrilla cada vez más joven.", "Vuelve con la motivación intacta y cuentas pendientes que saldar.", "Conoce el paddock de memoria y eso, a veces, vale décimas."],
+    deb: ["Llega sin presión, pero con ganas de dar la sorpresa desde el primer fin de semana.", "Su primera temporada será un aprendizaje constante, y el paddock lo mirará de cerca.", "Aprender rápido será su prioridad: cada vuelta cuenta."],
+    stat: ["Los números no mienten, aunque la pista siempre tiene la última palabra.", "Detrás de cada cifra hay una historia que la temporada irá contando.", "Los analistas ya cruzan estos datos con sus pronósticos."],
+    perf: ["El próximo objetivo ya está en el horizonte y el equipo lo sabe.", "Cada resultado construye una carrera, y esta apenas empieza a escribirse.", "Los números hablan solos, pero él quiere más."],
+    duel: ["La pista dirá quién tiene la última palabra.", "Los ingenieros ya preparan la estrategia para esta batalla.", "Cada duelo en pista suma una página a la historia del campeonato."],
   };
   /* Circuitos adicionales: una nota por circuito en la categoría cuyo calendario lo incluye */
   const CIRCS = [
@@ -72,6 +72,7 @@
         : " No volverá a la categoría el próximo año.";
       add(k, "champ", mine ? `${c.d} se corona campeón de ${L}` : V("c.h", [`${c.d}, campeón de ${L}`, `${c.d} se queda con el título en ${L}`, `Reinado de ${c.d} en ${L}`, `${c.d} es el nuevo rey de ${L}`, `Corona para ${c.d}: ${L} ya tiene campeón`, `${c.d} cierra el año de la mejor forma: campeón de ${L}`]),
         k === "f1" ? `${c.d} se llevó el campeonato de pilotos de ${L}.${tail}` : `${c.d} se llevó el campeonato de pilotos de ${L} y ${c.t} festejó el de constructores.${tail}`, mine ? 2.2 : 1.7, mine);
+      out[out.length - 1].tm = mine ? S.team : c.t;
       if (k === "f1" && c.t) add(k, "con", V("c.con", [`${c.t}, campeón de constructores de ${L}`, `${c.t} se queda con el título de constructores`, `El campeonato de constructores es para ${c.t}`]), `${c.t} cerró la temporada como campeón del campeonato de constructores de ${L}, el que premia el trabajo conjunto de todo el equipo.`, 1.2);
       /* Rachas de títulos y cambios de era */
       const hs = (S.cham || []).map((z) => z && z[k] && z[k].d);
@@ -246,6 +247,7 @@
     f2: { c: "#2f7cf6", kick: "Casi imposible", h: (n) => V("eg.f2h", [`Casi imposible: ${n} llega a la Fórmula 2 desde la F1 Academy`, `${n} firma lo impensado: Fórmula 2 tras la Academy`]), q: "Cada puerta que me cerraron me enseñó a empujar la siguiente.", lay: "c" },
     f1: { c: "#e10600", kick: "Histórico", h: (n) => V("eg.f1h", [`HISTÓRICO: ${n} llega a la Fórmula 1 desde la F1 Academy`, `${n} lo logra: de la F1 Academy a la Fórmula 1`]), q: "Cuando empecé en la Academy, la F1 era un sueño lejano. Hoy es mi lugar de trabajo.", lay: "d" },
   };
+  let EGM = null;
   function egCover() {
     const f = S.fromFa; if (!f || S._mgEg || (S.hist || []).length) return "";
     const k = S.series, E = EG[k]; if (!E) return "";
@@ -263,7 +265,7 @@
     const stat = ps ? `<div class="mgbig"><b>${esc(ps)}%</b><small>de chances de llegar a ${esc(lab(k))} desde la Academy</small></div>` : "";
     const tag = `<div class="mgt" style="--c:${E.c}"><span>Edición especial</span> ${esc(E.kick)}</div>`;
     const body = `<p>${esc(b1)} ${esc(b2)} ${esc(b3)}</p>`;
-    const hd = `<h3>${esc(E.h(me))}</h3>`;
+    const hT = E.h(me); EGM = { h: hT, b: [b1, b2].filter(Boolean).join(" "), c: E.c, tag: E.kick }; const hd = `<h3>${esc(hT)}</h3>`;
     const lay = {
       a: `${tag}${hd}<div class="mgeg-g">${body}${quote}</div>${tl}`,
       b: `${tag}${hd}<div class="mgeg-g">${stat || quote}${body}</div>${tl}`,
@@ -319,7 +321,7 @@
   /* Si las fotos no están en img/revista/, prueba otras carpetas comunes; si no aparece en ninguna, quita la foto sin romper la revista */
   window.mgE = (i) => { const F = ["img/revista/", "img/", "images/", "revista/", ""], n = +i.dataset.i + 1; if (n < F.length) { i.dataset.i = n; i.src = F[n] + i.dataset.f; } else if (i.parentNode) i.parentNode.remove(); };
   const tag = (s) => `<div class="mgt" style="--c:${col(s.k)}"><span>${TAG[s.kind]}</span> ${esc(lab(s.k, s.kind === "champ" ? ((S.cham || []).slice(-1)[0] || {}).f4i : undefined))}</div>`;
-  const art = (s, cls) => `<article class="mgs ${cls || ""}" data-k="${s.k}">${IMG.get(s) ? fig(IMG.get(s)) : ""}${tag(s)}<h3>${esc(s.h)}</h3><p>${esc(s.b)}${cls === "cv" ? " " + esc(s.x) : ""}</p></article>`;
+  const art = (s, cls) => { const tn = s.kind === "circ" ? null : teamOf(s), tc = tn && tcl(tn); return `<article class="mgs ${cls || ""}${tc ? " tc" : ""}" data-k="${s.k}"${tc ? ` style="--c:${tc}"` : ""}>${IMG.get(s) ? fig(IMG.get(s)) : ""}<div class="mgth">${tag(s)}${tn ? `<span class="mgbd">${bd(tn)}<em>${esc(tn)}</em></span>` : ""}</div><h3>${esc(s.h)}</h3><p>${esc(s.b)}${cls === "cv" ? " " + esc(s.x) : ""}</p></article>`; };
   const mast = (sub) => `<div class="mgm"><div class="mgr"><span>Nº ${S.season || 1}</span><span>Temporada ${S.year || ""}</span><span>El magazine del paddock</span></div><h1>The Pole Position</h1><div class="mgr b"><span>Noticias · Fichajes · Campeonatos</span><span>${esc(sub)}</span></div></div>`;
 
   function html() {
@@ -329,17 +331,158 @@
     assign([...(eg ? [] : [cv]), ...sec, ...grid]);
     S._mgLast = [eg ? "eg" : cv.kind, ...sec.map((s) => s.kind)];
     const cham = (S.cham || []).slice(-1)[0];
-    const strip = cham ? ORD.filter((k) => cham[k] && SERIES[k]).map((k) => `<div style="--c:${col(k)}"><small>Campeón ${esc(lab(k, cham.f4i))}</small><b>${esc(cham[k].d)}</b></div>`).join("") : "";
+    const strip = cham ? ORD.filter((k) => cham[k] && SERIES[k]).map((k) => `<div data-k="${k}" style="--c:${col(k)}"><small>Campeón ${esc(lab(k, cham.f4i))}</small><b>${esc(cham[k].d)}</b></div>`).join("") : "";
+    const cm = eg ? EGM : { h: cv.h, b: cv.b + " " + cv.x, c: (teamOf(cv) && tcl(teamOf(cv))) || col(cv.k), tag: TAG[cv.kind] + " · " + lab(cv.k) };
+    CVR = { sub: eg ? "Edición especial" : "Edición de pretemporada", h: cm.h, b: cm.b.slice(0, 380), c: cm.c, tag: cm.tag, strip: cham ? ORD.filter((k) => cham[k] && SERIES[k]).map((k) => ({ c: col(k), l: lab(k, cham.f4i), d: cham[k].d })) : [], more: (eg ? rest : L.slice(1)).slice(0, 6).map((s) => ({ c: col(s.k), h: s.h })) };
+    arch({ n: S.season || 1, y: S.year, sub: CVR.sub, cov: { h: cm.h, b: cm.b.slice(0, 170), k: eg ? S.series : cv.k, kind: eg ? "eg" : cv.kind }, it: [...(eg ? [] : []), ...rest.slice(0, 16)].map((s) => [s.k, s.kind, s.h]), ch: cham ? ORD.filter((k) => cham[k] && SERIES[k]).map((k) => [k, cham[k].d, lab(k, cham.f4i)]) : [] });
+    const extra = predBlock() + rumBlock() + dataBlock();
     const chips = ["all", ...ORD].map((k) => `<button class="mgc" onclick="mgF('${k}',this)" ${k === "all" ? 'style="background:#14141a;color:#f4efe6"' : ""}>${k === "all" ? "Todas" : esc(SERIES[k] ? SERIES[k].n : k)}</button>`).join("");
     return `<div class="mg">
 ${mast(eg ? "Edición especial" : "Edición de pretemporada")}
 ${strip ? `<div class="mgcs">${strip}</div>` : ""}
+<div class="mgtools"><button onclick="mgShot()">📷 Guardar portada</button><button onclick="mgArch()">📰 Hemeroteca</button></div>
 <div class="mgf">${chips}</div>
 ${eg || art(cv, "cv")}
 <div class="mgg2">${sec.map((s) => art(s)).join("")}</div>
 ${grid.length ? `<div class="mgg3">${grid.map((s) => art(s)).join("")}</div>` : ""}
 ${tick.length ? `<div class="mgk"><b>Última hora</b>${tick.map((s) => `<span data-k="${s.k}">${esc(s.h)}</span>`).join("")}</div>` : ""}
+${extra}
 <button class="go" onclick="__mgGo()" style="margin-top:16px">Empezar la temporada →</button></div>`;
+  }
+
+  /* ===== Logos de equipo en las notas ===== */
+  const bd = (n) => { try { return typeof badge === "function" ? badge(n, true) : ""; } catch (e) { return ""; } };
+  const tcl = (n) => { try { return typeof tcol === "function" ? tcol(n) : null; } catch (e) { return null; } };
+  const teamOf = (s) => {
+    if (s.tm) return s.tm;
+    const T = [...new Set(ORD.filter((k) => SERIES[k]).flatMap((k) => SERIES[k].teams.map((t) => t[0])))];
+    for (const part of [s.h, s.b]) { let best = null, bi = 1e9; T.forEach((n) => { const i = part.indexOf(n); if (i >= 0 && (i < bi || (i === bi && n.length > best.length))) { bi = i; best = n; } }); if (best) return best; }
+    return null;
+  };
+
+  /* ===== Pronósticos que se cumplen o fallan ===== */
+  const R0f = () => (typeof RO !== "undefined" && RO ? RO : {});
+  const f4id = () => (typeof F4 !== "undefined" && F4.cur ? F4.cur.id : undefined);
+  function predBlock() {
+    const R0 = R0f(), cats = ORD.filter((k) => SERIES[k] && R0[k]); let res = "", tbl = "";
+    const P = S._mgPred, ch = P && (S.cham || []).find((c) => c && c.y === P.y);
+    if (P && ch) {
+      const rows = P.it.map((p) => { const c = ch[p.k]; return c ? { p, c, a: c.d === p.d, b: c.t === p.t } : null; }).filter(Boolean);
+      if (rows.length) {
+        const tot = rows.length * 2, hit = rows.reduce((s, r) => s + r.a + r.b, 0), mk = (ok, x, real) => `<td>${ok ? "✔ Acertamos" : "✘ Fallamos"}: ${esc(x)}${ok ? "" : ` <small>(ganó ${esc(real)})</small>`}</td>`;
+        res = `<section class="mgpr"><h4 class="mgh">Balance de nuestros pronósticos</h4><p class="mgsm">${esc(V("pr.r", [`Acertamos ${hit} de ${tot} pronósticos de la temporada pasada.`, `De ${tot} pronósticos, ${hit} se cumplieron.`, `Balance del año: ${hit} aciertos y ${tot - hit} fallos.`]))}</p><div class="mgsc"><table class="mgtb"><tr><th>Categoría</th><th>Pilotos</th><th>Constructores</th></tr>${rows.map((r) => `<tr data-k="${r.p.k}"><td>${esc(lab(r.p.k, r.p.f4i))}</td>${mk(r.a, r.p.d, r.c.d)}${mk(r.b, r.p.t, r.c.t)}</tr>`).join("")}</table></div></section>`;
+      }
+    }
+    const wp = (T) => { const r = Math.random(); return T[r < 0.6 || T.length < 2 ? 0 : r < 0.88 || T.length < 3 ? 1 : 2]; };
+    const it = cats.map((k) => {
+      const T = SERIES[k].teams.slice().sort((a, b) => b[1] - a[1]).slice(0, 3), t = wp(T)[0], ln = [...new Set((R0[k][t] || []).filter(Boolean))].filter((n) => n !== S.name);
+      return ln.length ? { k, t, d: ln[0], f4i: k === "f4" ? f4id() : undefined } : null;
+    }).filter(Boolean);
+    if (it.length) {
+      S._mgPred = { y: S.year, it };
+      tbl = `<section class="mgpr"><h4 class="mgh">Nuestros pronósticos para ${esc(S.year || "")}</h4><p class="mgsm">Quién creemos que se queda con los títulos. En la próxima edición revisamos si acertamos.</p><div class="mgsc"><table class="mgtb"><tr><th>Categoría</th><th>Piloto campeón</th><th>Constructores</th></tr>${it.map((p) => `<tr data-k="${p.k}"><td>${esc(lab(p.k, p.f4i))}</td><td>${esc(p.d)}</td><td>${bd(p.t)} ${esc(p.t)}</td></tr>`).join("")}</table></div></section>`;
+    }
+    return res + tbl;
+  }
+
+  /* ===== Rumores ligados a tu carrera ===== */
+  function rumBlock() {
+    const k = S.series, tm = S.team; if (!k || !tm || !SERIES[k]) return "";
+    const me = S.name || "El piloto", H = S.hist || [], L = H[H.length - 1]; let out = "";
+    const R = S._mgRum;
+    if (R && R.s !== S.season) {
+      const ok = R.t === tm;
+      out += `<p class="mgrm ${ok ? "ok" : "no"}"><b>${ok ? "Rumor confirmado" : "Rumor desmentido"}:</b> ${esc(ok ? V("rm.ok", [`lo que se decía de ${R.t} y ${me} era cierto.`, `${me} terminó en ${R.t}, tal como se rumoreaba.`]) : V("rm.no", [`${me} no acabó en ${R.t}; todo quedó en una charla de pasillo.`, `lo de ${R.t} y ${me} nunca pasó de rumor.`]))}</p>`;
+    }
+    const T = SERIES[k].teams.slice().sort((a, b) => b[1] - a[1]), mine = T.findIndex((t) => t[0] === tm);
+    let cand = [], kk = k;
+    if (L && L.rank <= 3) { const up = ORD.filter((x) => SERIES[x] && LVL[x] === LVL[k] + 1 && R0f()[x]); if (up.length) { kk = up[0]; cand = SERIES[kk].teams.slice().sort((a, b) => b[1] - a[1]).slice(0, 5); } }
+    if (!cand.length) cand = T.slice(0, Math.max(0, mine)).slice(0, 4);
+    cand = cand.filter((t) => t[0] !== tm);
+    if (cand.length) {
+      const t = pick(cand)[0], x = lab(kk);
+      S._mgRum = { s: S.season, t };
+      const h = V("rm.h", [`${t} sigue de cerca a ${me}`, `${me} suena fuerte en ${t}`, `¿${me} a ${t}? El paddock lo comenta`]);
+      const b = V("rm.b", [`Fuentes del paddock aseguran que ${t} preguntó por ${me} de cara al próximo mercado de ${x}. Nada oficial, por ahora.`, `En los pasillos se dice que ${t} tiene a ${me} en su lista corta. Habrá que ver si llega una oferta.`, `Se comenta que ${t} podría mover ficha por ${me}. Por ahora son solo rumores.`]);
+      out += `<div class="mgrm"><span class="mgbd" style="float:right">${bd(t)}</span><b>${esc(h)}</b><br>${esc(b)}</div>`;
+    } else S._mgRum = null;
+    return out ? `<section class="mgpr"><h4 class="mgh">Rumores del paddock</h4>${out}</section>` : "";
+  }
+
+  /* ===== Secciones con datos: parrillas, favoritos e historial ===== */
+  function dataBlock() {
+    const R0 = R0f(), cats = ORD.filter((k) => SERIES[k] && R0[k]);
+    const g = cats.map((k) => {
+      const T = SERIES[k].teams.slice().sort((a, b) => b[1] - a[1]);
+      const rows = T.map((t, i) => { const ln = [...new Set((R0[k][t[0]] || []).filter(Boolean))]; return `<tr${k === S.series && t[0] === S.team ? ' class="mgme"' : ""}><td>${i + 1}</td><td>${bd(t[0])} ${esc(t[0])}</td><td>${t[1]}</td><td>${esc(ln.join(" · ") || "—")}</td></tr>`; }).join("");
+      return `<details class="mgdt" data-k="${k}"${k === S.series ? " open" : ""}><summary>Parrilla ${esc(lab(k))} · ${T.length} equipos</summary><div class="mgsc"><table class="mgtb"><tr><th>#</th><th>Equipo (favoritos primero)</th><th>Auto</th><th>Pilotos</th></tr>${rows}</table></div></details>`;
+    }).join("");
+    const H = S.hist || []; let hs = "";
+    if (H.length) {
+      const t = S.titles || {}, T = (t.f1 || 0) + (t.f2 || 0) + (t.f3 || 0) + (t.fe || 0) + (t.f4 || 0) + (t.fa || 0);
+      hs = `<details class="mgdt" data-k="mine"><summary>Tu historial · ${H.length} ${H.length > 1 ? "temporadas" : "temporada"}</summary><p class="mgsm">${S.wins || 0} victorias · ${S.pods || 0} podios · ${S.poles || 0} poles · ${T} títulos</p><div class="mgsc"><table class="mgtb"><tr><th>Año</th><th>Categoría</th><th>Equipo</th><th>Pos</th></tr>${H.slice(-8).map((r) => `<tr><td>${r.y - 1}</td><td>${esc(lab(r.s, r.f4))}</td><td>${esc(r.t)}</td><td>${r.rank}</td></tr>`).join("")}</table></div></details>`;
+    }
+    return `<section class="mgpr"><h4 class="mgh">Datos del paddock</h4>${g}${hs}</section>`;
+  }
+
+  /* ===== Hemeroteca: guarda solo titulares y datos de cada edición ===== */
+  function arch(m) { const A = (S._mgArch = S._mgArch || []); A.unshift(m); A.splice(10); }
+  const ovc = () => { const o = document.getElementById("mgov"); if (o) o.remove(); };
+  window.mgClose = ovc;
+  window.mgArch = (i) => {
+    const A = (typeof S !== "undefined" && S && S._mgArch) || []; ovc();
+    const o = document.createElement("div"); o.id = "mgov"; o.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000c;overflow:auto;padding:14px";
+    let b;
+    if (i != null && A[i]) {
+      const m = A[i];
+      b = `${mast(m.sub)}<p class="mgsm">Nº ${m.n} · Temporada ${esc(m.y || "")} · edición archivada</p>${m.ch && m.ch.length ? `<div class="mgcs">${m.ch.map(([k, d, l]) => `<div style="--c:${col(k)}"><small>Campeón ${esc(l)}</small><b>${esc(d)}</b></div>`).join("")}</div>` : ""}<article class="mgs cv"><div class="mgt" style="--c:${col(m.cov.k)}"><span>${esc(TAG[m.cov.kind] || "Portada")}</span></div><h3>${esc(m.cov.h)}</h3><p>${esc(m.cov.b)}</p></article><div class="mgpr"><h4 class="mgh">Otros titulares</h4>${m.it.map(([k, kind, h]) => `<div class="mgarow"><span class="mgt" style="--c:${col(k)}"><span>${esc(TAG[kind] || "")}</span></span> ${esc(h)}</div>`).join("")}</div><button class="s" onclick="mgArch()" style="margin-top:12px">← Todas las ediciones</button> <button class="s" onclick="mgClose()">Cerrar</button>`;
+    } else {
+      b = `${mast("Hemeroteca")}${A.length ? A.map((m, j) => `<button class="mgarc" onclick="mgArch(${j})"><small>Nº ${m.n} · ${esc(m.y || "")} · ${esc(m.sub)}</small><b>${esc(m.cov.h)}</b></button>`).join("") : '<p class="mgsm">Todavía no hay ediciones guardadas en esta partida. Cada revista de pretemporada queda archivada aquí (se guardan las últimas 10).</p>'}<button class="s" onclick="mgClose()" style="margin-top:12px">Cerrar</button>`;
+    }
+    o.innerHTML = `<div class="mg" style="max-width:820px;margin:0 auto">${b}</div>`; document.body.appendChild(o); o.scrollTop = 0;
+  };
+
+  /* ===== Guardar la portada como imagen ===== */
+  let CVR = null;
+  const wrapT = (g, t, x, y, w, lh) => { let l = ""; for (const wd of String(t).split(" ")) { const tt = l ? l + " " + wd : wd; if (g.measureText(tt).width > w && l) { g.fillText(l, x, y); y += lh; l = wd; } else l = tt; } if (l) { g.fillText(l, x, y); y += lh; } return y; };
+  window.mgShot = () => {
+    const m = CVR; if (!m) return;
+    const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    g.fillStyle = "#f4efe6"; g.fillRect(0, 0, W, H); g.fillStyle = "#14141a"; g.fillRect(40, 40, W - 80, 8); g.fillRect(40, 168, W - 80, 2);
+    g.textBaseline = "alphabetic"; g.font = "700 20px Arial, sans-serif"; g.textAlign = "left"; g.fillText(`Nº ${S.season || 1}  ·  TEMPORADA ${S.year || ""}`, 44, 78); g.textAlign = "right"; g.fillText("EL MAGAZINE DEL PADDOCK", W - 44, 78);
+    g.textAlign = "center"; let fs = 104; g.font = `800 ${fs}px Impact, "Arial Narrow", sans-serif`; while (g.measureText("THE POLE POSITION").width > W - 100 && fs > 40) { fs -= 4; g.font = `800 ${fs}px Impact, "Arial Narrow", sans-serif`; } g.fillText("THE POLE POSITION", W / 2, 150);
+    g.font = "700 20px Arial, sans-serif"; g.fillText(m.sub.toUpperCase(), W / 2, 200);
+    let y = 240;
+    if (m.strip.length) { const n = m.strip.length, bw = (W - 80 - (n - 1) * 10) / n; m.strip.forEach((z, i) => { const x = 40 + i * (bw + 10); g.fillStyle = "#ebe5d8"; g.fillRect(x, y, bw, 78); g.fillStyle = z.c; g.fillRect(x, y, 6, 78); g.fillStyle = "#555"; g.textAlign = "left"; g.font = "700 14px Arial, sans-serif"; g.fillText(("Campeón " + z.l).toUpperCase().slice(0, 24), x + 16, y + 26); g.fillStyle = "#14141a"; g.font = "700 24px Arial, sans-serif"; let nm = z.d; while (g.measureText(nm).width > bw - 24 && nm.length > 6) nm = nm.slice(0, -2); g.fillText(nm, x + 16, y + 60); }); y += 112; }
+    g.textAlign = "left"; g.fillStyle = m.c; g.fillRect(40, y, 300, 38); g.fillStyle = "#fff"; g.font = "700 18px Arial, sans-serif"; g.fillText(m.tag.toUpperCase(), 56, y + 26); y += 100;
+    g.fillStyle = "#14141a"; g.font = "800 70px Impact, \"Arial Narrow\", sans-serif"; y = wrapT(g, m.h, 40, y, W - 80, 76) + 6;
+    g.fillStyle = m.c; g.fillRect(40, y, W - 80, 4); y += 46;
+    g.fillStyle = "#2a2a30"; g.font = "30px Georgia, serif"; y = wrapT(g, m.b, 40, y, W - 80, 44) + 20;
+    if (m.more.length) { const y0 = Math.max(y + 10, H - 60 - m.more.length * 46 - 50); g.fillStyle = "#14141a"; g.fillRect(40, y0, W - 80, 4); g.font = "800 22px Arial, sans-serif"; g.fillText("TAMBIÉN EN ESTA EDICIÓN", 40, y0 + 38); m.more.forEach((z, i) => { g.fillStyle = z.c; g.fillRect(40, y0 + 62 + i * 46, 12, 28); g.fillStyle = "#14141a"; g.font = "700 24px Arial, sans-serif"; let t = z.h; while (g.measureText(t).width > W - 120 && t.length > 8) t = t.slice(0, -2); g.fillText(t === z.h ? t : t + "…", 66, y0 + 84 + i * 46); }); }
+    g.fillStyle = "#14141a"; g.fillRect(40, H - 56, W - 80, 2); g.font = "700 16px Arial, sans-serif"; g.textAlign = "center"; g.fillText("POLE POSITION · CARRERA DE PILOTO", W / 2, H - 28);
+    c.toBlob((bl) => {
+      if (!bl) return; const f = new File([bl], "the-pole-position.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: "The Pole Position" }).catch(() => {});
+      else { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "the-pole-position.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    }, "image/png");
+  };
+
+  /* ===== Edición extra a mitad de temporada ===== */
+  function extraHtml() {
+    const r = SE.res[SE.res.length - 1], k = S.series; if (!k || r === "DNS" || (SE._mgXn || 0) >= 2) return "";
+    const first = r === 1 && S.wins === 1, win = r === 1, dnf = r === "DNF", rv = S.rival && typeof r === "number" && r <= 3 && r > 1;
+    const pr = first ? 1 : win ? 0.5 : dnf ? 0.4 : rv ? 0.3 : 0; if (!pr || Math.random() > pr) return "";
+    SE._mgXn = (SE._mgXn || 0) + 1;
+    const me = S.name || "El piloto", C = CAL[k] && CAL[k][SE.i - 1], pl = C ? String(C[1]).split(" · ")[0] : "la última carrera", X = lab(k), tm = S.team;
+    const D = [...SE.D].sort((a, b) => b.pts - a.pts || b.w - a.w), pos = D.findIndex((d) => d.me) + 1, pts = D[pos - 1] ? D[pos - 1].pts : 0;
+    const lead = pos === 1 ? `${me} lidera el campeonato con ${pts} puntos.` : `${me} es ${pos}º del campeonato con ${pts} puntos.`;
+    let h, b;
+    if (first) { h = V("x.f", [`¡Primera victoria! ${me} gana en ${pl}`, `${me} rompe el hielo: victoria en ${pl}`]); b = `${me} y ${tm} lo lograron en ${pl}: es el primer triunfo de su carrera en ${X}. ${lead}`; }
+    else if (win) { h = V("x.w", [`${me} manda en ${pl}`, `Victoria de ${me} en ${pl}`, `${tm} celebra: ${me} se impone en ${pl}`]); b = `${me} cruzó primero la meta en ${pl} y suma otra victoria con ${tm}. ${lead} ${V("x.wb", ["El paddock toma nota.", "Los rivales ya miran sus datos.", "La afición está encendida."])}`; }
+    else if (dnf) { h = V("x.d", [`Fin de carrera para ${me} en ${pl}`, `Abandono de ${me} en ${pl}: golpe para ${tm}`, `Día para olvidar: ${me} no ve la bandera en ${pl}`]); b = `${me} no pudo terminar en ${pl} y sale de la carrera sin puntos. ${lead} ${V("x.db", ["En el equipo ya analizan qué falló.", "Toca levantarse para la siguiente cita.", "El campeonato sigue abierto."])}`; }
+    else { h = V("x.r", [`${me} y ${S.rival}, otra vez cara a cara en ${pl}`, `Podio y pique: ${me} contra ${S.rival}`]); b = `${me} terminó P${r} en ${pl} con ${S.rival} muy cerca. ${lead} La rivalidad sigue creciendo.`; }
+    const rows = D.slice(0, 5).map((x, i) => `<tr${x.me ? ' class="mgme"' : ""}><td>${i + 1}</td><td>${esc(x.name)}</td><td>${esc(x.team)}</td><td>${x.pts}</td></tr>`).join("");
+    return `<div class="mg">${mast("Edición extra")}<article class="mgs cv mgeg d" style="--c:${col(k)}"><div class="mgflash">EDICIÓN EXTRA · ${esc(String(pl).toUpperCase())}</div><h3>${esc(h)}</h3><p>${esc(b)}</p></article><table class="mgtb"><tr><th>#</th><th>Piloto</th><th>Equipo</th><th>Pts</th></tr>${rows}</table><button class="go" onclick="__mgXGo()" style="margin-top:16px">Seguir →</button></div>`;
   }
 
   const st = document.createElement("style");
@@ -377,13 +520,31 @@ ${tick.length ? `<div class="mgk"><b>Última hora</b>${tick.map((s) => `<span da
 .mgeg.b{border-style:dashed;border-width:3px}
 .mgeg.c{background:#14141a;color:#f4efe6}.mgeg.c h3,.mgeg.c p,.mgeg.c .mgq,.mgeg.c .mgt{color:#f4efe6}.mgeg.c .mgq small{color:#bbb}
 .mgeg.d{background:#0e0e12;border:4px double #d4af37;color:#f4efe6}.mgeg.d h3{color:#d4af37;text-transform:uppercase;letter-spacing:.01em}.mgeg.d p,.mgeg.d .mgq{color:#f4efe6}.mgeg.d .mgq{border-left-color:#d4af37}.mgeg.d .mgq small{color:#bbb}.mgeg.d .mgbig{background:#d4af37;color:#14141a}.mgeg.d .mgflash{background:#d4af37;color:#14141a}.mgeg.d .mgtl span{background:#f4efe6;color:#14141a}
-.mg .mgtb{width:100%;border-collapse:collapse;font:13px Inter,Arial,sans-serif;margin-top:10px;background:transparent}.mg .mgtb tr,.mg .mgtb td{background:transparent!important;color:#14141a!important}.mg .mgtb th{background:#e6dfd0!important}.mgtb th,.mgtb td{border-bottom:1px solid #bdb6a6;padding:6px 8px;text-align:left}.mgtb th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#555}`;
+.mg .mgtb{width:100%;border-collapse:collapse;font:13px Inter,Arial,sans-serif;margin-top:10px;background:transparent}.mg .mgtb tr,.mg .mgtb td{background:transparent!important;color:#14141a!important}.mg .mgtb th{background:#e6dfd0!important}.mgtb th,.mgtb td{border-bottom:1px solid #bdb6a6;padding:6px 8px;text-align:left}.mgtb th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#555}
+.mg .tl .vl{display:block!important}.mg .tl .vd{display:none!important}
+.mgth{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}.mgth .mgt{margin:0}
+.mgbd{display:inline-flex;align-items:center;gap:6px;font:700 10px Inter,Arial,sans-serif;color:#555}.mgbd em{font-style:normal}.mgbd .tl{width:34px;height:22px;padding:1px}
+.mgs.cv.tc{border-top:6px solid var(--c);padding-top:10px}
+.mgtools{display:flex;gap:8px;margin:0 0 8px}.mgtools button,.mg .s{border:1px solid #14141a;background:transparent;color:#14141a;border-radius:6px;padding:6px 12px;font:700 12px Inter,Arial,sans-serif;cursor:pointer}
+.mgpr{margin-top:16px;border-top:3px double #14141a;padding-top:8px}.mgh{font:800 18px Formula1,"Barlow Condensed",Impact,sans-serif;margin:0 0 4px;color:#14141a;text-transform:uppercase}
+.mgsm{font:13px Inter,Arial,sans-serif;color:#555;margin:2px 0 6px}.mgsc{overflow-x:auto}.mgpr .mgtb small{color:#8a8575}
+.mgdt{border:1px solid #bdb6a6;border-radius:4px;margin:6px 0;padding:4px 10px;background:#ebe5d8}.mgdt summary{cursor:pointer;font:700 13px Inter,Arial,sans-serif;padding:4px 0}
+.mgtb tr.mgme td{font-weight:700;background:#e6dfd0!important}
+.mgrm{font:14px/1.45 Georgia,serif;border-left:4px solid #8a8575;padding:6px 10px;margin:6px 0;background:#ebe5d8;color:#2a2a30}.mgrm.ok{border-color:#2e9d57}.mgrm.no{border-color:#c0392b}
+.mgarc{display:block;width:100%;text-align:left;border:1px solid #bdb6a6;background:#ebe5d8;color:#14141a;border-radius:4px;padding:8px 12px;margin:6px 0;cursor:pointer}.mgarc small{display:block;font:700 10px Inter,Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#555}.mgarc b{font:800 17px Formula1,Impact,sans-serif}
+.mgarow{padding:5px 0;border-bottom:1px solid #bdb6a6;font:14px Georgia,serif;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mgarow .mgt{margin:0}`;
   document.head.appendChild(st);
 
   window.mgF = (k, b) => {
     document.querySelectorAll(".mgc").forEach((x) => { x.style.background = "transparent"; x.style.color = "#14141a"; });
     b.style.background = "#14141a"; b.style.color = "#f4efe6";
     document.querySelectorAll(".mg [data-k]").forEach((e) => (e.style.display = k === "all" || e.dataset.k === k ? "" : "none"));
+    /* Oculta también los contenedores que se quedan sin notas visibles, para que no queden huecos ni bordes vacíos */
+    document.querySelectorAll(".mg .mgg2,.mg .mgg3,.mg .mgk,.mg .mgcs,.mg .mgpr,.mg .mgdt").forEach((c) => {
+      const kids = [...c.querySelectorAll("[data-k]")], vis = kids.filter((e) => e.style.display !== "none");
+      c.style.display = !kids.length || vis.length ? "" : "none";
+      if (c.classList.contains("mgg2")) vis.forEach((e, n) => { e.style.borderLeft = n ? "" : "0"; e.style.paddingLeft = n ? "" : "0"; });
+    });
   };
   const _p = window.preseason;
   window.preseason = function () {
@@ -395,6 +556,18 @@ ${tick.length ? `<div class="mgk"><b>Última hora</b>${tick.map((s) => `<span da
       }
     } catch (e) { console.warn("Revista", e); }
     return _p.apply(this, arguments);
+  };
+  /* Edición extra a mitad de temporada tras una victoria, un abandono o una rivalidad fuerte */
+  const _n = window.nextEv;
+  if (typeof _n === "function") window.nextEv = function () {
+    try {
+      if (S && S.series && S.mode === "full" && typeof SE !== "undefined" && SE && SE.res && SE.res.length && SE._mgX !== SE.res.length) {
+        SE._mgX = SE.res.length;
+        const h = extraHtml();
+        if (h) { const a = arguments, self = this; window.__mgXGo = () => _n.apply(self, a); R_(h); window.scrollTo(0, 0); return; }
+      }
+    } catch (e) { console.warn("Revista", e); }
+    return _n.apply(this, arguments);
   };
   /* Al retirarte sale una edición de despedida antes de tu legado */
   const _e = window.end;
