@@ -144,7 +144,7 @@
 .acb[data-s="1"] .av:after{background:#f5a623;animation:acp 1s infinite}.acb[data-s="e"] .av:after{background:#ff4a43}
 @keyframes acp{50%{opacity:.35}}
 .acb .nm{max-width:110px;overflow:hidden;text-overflow:ellipsis}
-.pp-bd{display:inline-block;vertical-align:middle;margin-left:6px;flex:none}.pp-ver{width:16px;height:16px}.pp-mod{height:18px;width:auto}
+.pp-bd{display:inline-block;vertical-align:middle;margin-left:6px;flex:none}.pp-ver{width:16px;height:16px}.pp-mod{height:13px;width:auto}
 .bar nav>.nv:nth-child(6):before{content:"🏆"}
 #acm .mu2{color:#999;font-size:13px;margin:4px 0}
 #acm .tabs{display:flex;gap:6px;margin:10px 0}
