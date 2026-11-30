@@ -3341,6 +3341,7 @@
           NC.sal = v.pay ? 0 : v.sal;
           NC.bn = v.bn;
           NC.wb = v.wb;
+          if (v.sig) NC.sig = Math.max(NC.sig, v.sig);
           NC.pat = 0;
           NC.msg =
             "Condiciones acordadas en la entrevista. Solo falta definir la duración." +
@@ -3729,7 +3730,7 @@
             ? L.map((T, i) => {
                 const s = st.t[sxKey(T)],
                   p = sxChance(T);
-                return `<button class="cb of" ${s ? "disabled style='opacity:.45'" : ""} onclick="sxOpen(${i})">${badge(T.n)}<span><b>${T.n}</b> <span class="mu">· auto ${T.car}</span><br><span class="mu">${s === "no" ? "No quiso recibirte" : s ? "Ya hablaste con ellos este año" : "Entrevista: " + pl(p) + " (" + Math.round(p * 100) + "%)"} · ${T.fin.l}</span></span></button>`;
+                return `<button class="cb of" ${s ? "disabled style='opacity:.45'" : ""} onclick="sxOpen(${i})">${badge(T.n)}<span><b>${T.n}</b> <span class="mu">· auto ${T.car}</span><br><span class="mu">${s === "no" ? "No quiso recibirte" : s ? "Ya hablaste con ellos este año" : "Entrevista: " + pl(p) + " (" + Math.round(p * 100) + "%)"} · ${T.fin.l} · ${SXP[sxPers(T)].s}</span></span></button>`;
               }).join("")
             : '<p class="mu">No hay equipos para mostrar acá.</p>'
         }<button class="go" onclick="back()">Volver a las ofertas</button>`;
@@ -3764,100 +3765,219 @@
           msg: "",
           noise: R(-4, 4) / 100,
         };
-        SXI.ord = SXI.qs.map((q) => q.o.map((x, j) => j).sort(() => Math.random() - 0.5));
+        SXI.ord = SXI.qs.map((q) => sxShuf(q.o.map((x, j) => j)));
+        SXI.log = [];
+        SXI.pm = 3;
+        SXI.pers = sxPers(T);
+        SXI.dir = sxDir(T);
         sxAsk();
       }
       
       /* ---- Entrevista en la oficina ---- */
+      const SXP = {
+        res: { n: "Orientado a resultados", s: "busca resultados" },
+        spo: { n: "Pendiente del dinero", s: "busca aportes" },
+        dev: { n: "Apuesta por el desarrollo", s: "apuesta por el desarrollo" },
+        est: { n: "Valora la estabilidad", s: "valora la estabilidad" },
+      },
+        SXDIR = ["Marco Bellini", "Helena Voss", "Tomás Ferreyra", "Claire Dubois", "Ingrid Larsen", "Raúl Quintana", "Elena Moretti", "Hugo Brandt", "Sofía Alcázar", "Lukas Reinhardt"],
+        SXWHY = { craft: "trabajo técnico", cons: "regularidad", rep: "reputación", pace: "ritmo en pista" },
+        SXRE = {
+          res: ["Se inclina hacia adelante: exactamente lo que buscan.", "Asiente: les gusta esa ambición.", "No muestra ninguna reacción.", "Frunce el ceño: esperaban más hambre de victoria.", "Se cruza de brazos: eso no es lo que necesitan."],
+          spo: ["Sonríe y anota algo: hablás su idioma.", "Asiente, parece que les suma.", "Mira el reloj sin decir nada.", "Hace una mueca: el presupuesto no da para eso.", "Suspira: con esa actitud no les servís."],
+          dev: ["Se entusiasma: justo la mentalidad que quieren.", "Asiente y toma nota de tu actitud.", "Escucha sin comentar.", "Frunce el ceño: buscan a alguien que construya con ellos.", "Niega con la cabeza: no es el perfil que buscan."],
+          est: ["Sonríe: valoran mucho esa actitud.", "Asiente con aprobación.", "Escucha sin dar señales.", "Duda: les preocupa la estabilidad.", "Se queda serio: no quieren problemas internos."],
+        },
+        sxHash = (s) => {
+          let h = 7;
+          for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+          return h;
+        },
+        sxShuf = (a) => {
+          for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+          }
+          return a;
+        },
+        /* Cada equipo tiene un perfil fijo: las mismas respuestas valen distinto según quién te escucha */
+        sxPers = (T) => {
+          if (T.need > 0.6) return "spo";
+          const h = sxHash(T.n + ":" + T.se) % 4;
+          return (T.tier > 0.75 ? ["res", "res", "dev", "est"] : ["res", "dev", "est", "spo"])[h];
+        },
+        sxDir = (T) => SXDIR[sxHash(T.n + ":dir") % SXDIR.length],
+        sxFail = (o) => !!(o[2] && S[o[2]] < o[3]),
+        sxHist = () => (S.hist || []).length;
+
+      /* Cada opción: [texto, valor base, stat que se necesita, mínimo, ajuste por perfil de equipo] */
       const SXQ = [
         {
+          k: "tu motivación",
           q: (T) => `¿Por qué querés correr en ${T.n}?`,
           o: [
-            ["Porque tienen un proyecto sólido y quiero crecer con ustedes.", 1.5],
-            ["Quiero ganar, y ustedes tienen el auto para hacerlo.", (T) => (T.tier >= 0.5 ? 1 : -0.5)],
-            ["Es la oferta que apareció, nada más.", -1.5],
+            ["Porque tienen un proyecto sólido y quiero crecer con ustedes.", 1, null, 0, { dev: 1, est: 1, spo: -0.5 }],
+            ["Quiero ganar, y ustedes tienen el auto para hacerlo.", (T) => (T.tier >= 0.5 ? 1 : -0.5), null, 0, { res: 1, est: -0.5, dev: -0.5 }],
+            ["Necesito un asiento y puedo darles resultados rápido.", 0.5, null, 0, { res: 0.5, spo: 0.5, est: -0.5 }],
           ],
         },
         {
+          k: "cómo manejás un mal fin de semana",
           q: () => "Tuviste un fin de semana malo. ¿Cómo reaccionás?",
           o: [
-            ["Analizo los datos con los ingenieros y corrijo.", 1.5, "craft", 55],
-            ["Me encierro a entrenar hasta resolverlo.", 0.5],
-            ["Suelo culpar al auto, la verdad.", -2],
+            ["Analizo los datos con los ingenieros y corrijo.", 1, "craft", 55, { dev: 1, est: 0.5 }],
+            ["Me encierro a entrenar hasta resolverlo.", 0.5, null, 0, { res: 0.5, dev: -0.5 }],
+            ["Si el auto no responde, lo digo sin vueltas.", 0, null, 0, { res: 0.5, est: -1.5 }],
           ],
         },
         {
+          k: "la relación con tu compañero",
           q: () => "¿Cómo te llevás con tu compañero de equipo?",
           o: [
-            ["Compartir datos nos hace mejores a los dos.", 1.5],
-            ["Es un rival más: no le regalo nada.", 0],
-            ["Prefiero no hablar con él.", -1.5],
+            ["Compartir datos nos hace mejores a los dos.", 1, null, 0, { dev: 1, est: 1, res: -0.3 }],
+            ["Es mi primer rival: lo quiero batir.", 0.3, null, 0, { res: 1.2, est: -1 }],
+            ["Prefiero mantener distancia.", -1, null, 0, {}],
           ],
         },
         {
+          k: "lo que aportás fuera de la pista",
           q: () => "¿Qué podés aportar fuera de la pista?",
           o: [
-            ["Tengo patrocinadores y puedo acercarlos al equipo.", 2, "rep", 45],
-            ["Trabajo con la prensa y con los fans.", 1],
-            ["Nada, yo solo manejo.", -1],
+            ["Tengo patrocinadores y puedo acercarlos al equipo.", 1, "rep", 45, { spo: 2, res: -0.5 }],
+            ["Trabajo con la prensa y con los fans.", 0.8, null, 0, { spo: 0.5, est: 0.3 }],
+            ["Me concentro solo en manejar.", 0.2, null, 0, { res: 0.8, spo: -1.5 }],
           ],
         },
         {
+          k: "tu última temporada",
+          ok: () => sxHist() > 0,
           q: () => {
             const h = S.hist[S.hist.length - 1];
-            return h ? `Tu última temporada terminó en P${h.rank}. ¿Qué pasó?` : "Contanos cómo fue tu última temporada.";
+            return `Tu última temporada terminó en P${h.rank}. ¿Qué pasó?`;
           },
           o: [
-            ["Faltó consistencia, y ya trabajé en eso.", 1.5, "cons", 50],
-            ["Me ayudó poco el equipo.", -1.5],
-            ["Fue un buen año, pero puedo dar más.", 0.5],
+            ["Faltó consistencia, y ya trabajé en eso.", 1, "cons", 50, { est: 1 }],
+            ["Fue un año difícil, pero rendí por encima del auto.", 0.5, "pace", 60, { res: 1 }],
+            ["Fue un buen año, pero puedo dar más.", 0.5, null, 0, { est: 0.3 }],
           ],
         },
         {
+          k: "tu visión a futuro",
           q: () => "¿Dónde te ves en tres años?",
           o: [
-            ["Ganando títulos con este equipo.", 1, "rep", 55],
-            ["Subiendo a una categoría mayor.", (T) => (T.tier > 0.5 ? 0.5 : -0.5)],
-            ["No lo sé todavía.", -1.5],
+            ["Ganando títulos con este equipo.", 0.8, "rep", 55, { res: 1, est: 0.5 }],
+            ["Subiendo a una categoría mayor.", (T) => (T.tier > 0.5 ? 0.3 : -0.5), null, 0, { dev: 0.5, est: -1, res: 0.3 }],
+            ["Construyendo un proyecto a largo plazo con ustedes.", 0.8, null, 0, { est: 1.5, dev: 1, res: -0.3 }],
           ],
         },
         {
+          k: "cómo llevás la presión de la prensa",
           q: () => "¿Cómo manejás la presión de la prensa?",
           o: [
-            ["Con calma: hablo claro y vuelvo a lo mío.", 1.5, "cons", 50],
-            ["Prefiero evitarla.", 0],
-            ["Me afecta, no te voy a mentir.", -1],
+            ["Con calma: hablo claro y vuelvo a lo mío.", 1, "cons", 50, { est: 0.5, spo: 0.5 }],
+            ["Prefiero evitarla y que hable el equipo.", 0.2, null, 0, { res: 0.3, spo: -1 }],
+            ["Me afecta, pero lo trabajo con un especialista.", 0.4, null, 0, { dev: 0.8 }],
           ],
         },
         {
+          k: "tu disposición al trabajo de fábrica",
           q: () => "¿Aceptarías pasar horas en el simulador de fábrica?",
           o: [
-            ["Claro, el trabajo de fábrica es parte del oficio.", 1.5],
-            ["Solo si me pagan un extra.", -0.5],
-            ["No es lo mío.", -2],
+            ["Claro, el trabajo de fábrica es parte del oficio.", 1, null, 0, { dev: 1.5, est: 0.5, spo: -0.5 }],
+            ["Sí, mientras no me quite tiempo de pista.", 0, null, 0, { res: 0.5 }],
+            ["Solo si me pagan un extra.", -1, null, 0, { spo: -1 }],
           ],
         },
         {
+          k: "las órdenes de equipo",
+          q: () => "Si el equipo te pide ceder una posición por el campeonato de tu compañero, ¿qué hacés?",
+          o: [
+            ["Lo acepto si está justificado y me lo explican.", 1, null, 0, { est: 1, res: -0.5 }],
+            ["Depende: si tengo chances de título, no.", 0.3, null, 0, { res: 1, est: -1 }],
+            ["No acepto órdenes de equipo.", -1.5, null, 0, {}],
+          ],
+        },
+        {
+          k: "tu lealtad",
+          q: () => "Si mañana te llega una oferta mejor de otro equipo, ¿qué hacés?",
+          o: [
+            ["Respeto mi contrato: cumplo lo firmado.", 1, null, 0, { est: 1.5 }],
+            ["Te la cuento y vemos si pueden igualarla.", 0.6, null, 0, { est: 1, spo: -0.5 }],
+            ["Escucho todas las ofertas, es mi carrera.", -0.3, null, 0, { res: 0.3, est: -1.5 }],
+          ],
+        },
+        {
+          k: "tu feedback técnico",
+          q: () => "¿Cómo le das feedback a los ingenieros sobre el auto?",
+          o: [
+            ["Con datos y sensaciones, de forma concreta.", 1, "craft", 55, { dev: 1.2 }],
+            ["Les cuento lo que siento y que lo resuelvan ellos.", 0, null, 0, { res: 0.3 }],
+            ["Confío en su criterio y sigo sus indicaciones.", 0.4, null, 0, { est: 0.8, dev: -0.3 }],
+          ],
+        },
+        {
+          k: "tu forma de arriesgar",
+          q: () => "Última vuelta: podés atacar y arriesgar un choque, o asegurar puntos. ¿Qué hacés?",
+          o: [
+            ["Asegurar: un punto hoy cuenta a fin de año.", 0.5, null, 0, { est: 1, res: -0.5 }],
+            ["Atacar: los títulos se ganan arriesgando.", 0.2, null, 0, { res: 1.2, est: -1 }],
+            ["Lo decido según cómo esté el campeonato.", 1, "cons", 50, { dev: 0.3 }],
+          ],
+        },
+        {
+          k: "tu ritmo inmediato",
+          q: () => "Este año necesitamos puntos ya. ¿Podés darnos resultados inmediatos?",
+          o: [
+            ["Sí, tengo el ritmo para hacerlo.", 0.8, "pace", 60, { res: 1 }],
+            ["Necesito unas carreras para adaptarme.", 0.2, null, 0, { dev: 1, res: -0.8 }],
+            ["Prometer no puedo, pero me voy a dejar la piel.", 0.5, null, 0, { est: 0.5 }],
+          ],
+        },
+        {
+          k: "tu postura frente al presupuesto",
           when: (T) => T.need > 0.35,
           q: (T) => `${T.n} atraviesa problemas de presupuesto. ¿Cuál es tu postura?`,
           o: [
-            ["Lo entiendo y puedo ser flexible con el contrato.", 1.5],
-            ["Podría ayudar a conseguir patrocinio.", 1, "rep", 40],
-            ["Eso no es mi problema.", -1.5],
+            ["Lo entiendo y puedo ser flexible con el contrato.", 1, null, 0, { spo: 1, est: 0.5 }],
+            ["Podría ayudar a conseguir patrocinio.", 0.8, "rep", 40, { spo: 1.2 }],
+            ["Eso no es mi problema: vengo a correr.", -1.2, null, 0, { res: 0.6 }],
+          ],
+        },
+        {
+          k: "tu falta de experiencia",
+          when: () => sxHist() === 0,
+          q: () => "Sos nuevo en esto. ¿Qué te hace creer que estás listo?",
+          o: [
+            ["Mi ritmo en pista habla por mí.", 0.8, "pace", 60, { res: 1 }],
+            ["Aprendo rápido y me adapto al equipo.", 1, null, 0, { dev: 1.5, est: 0.5 }],
+            ["Todavía no lo sé, pero tengo hambre.", -0.2, null, 0, { spo: 0.3 }],
+          ],
+        },
+        {
+          k: "tu situación económica",
+          when: () => S.cash < 0,
+          q: () => "Veo que tenés deudas. ¿Eso condiciona tu decisión?",
+          o: [
+            ["No: mis finanzas no afectan lo deportivo.", 0.2, null, 0, { est: 0.3 }],
+            ["Sí, necesito un contrato estable.", -0.3, null, 0, { est: 1, res: -0.5 }],
+            ["Puedo aportar patrocinio para equilibrar.", 0.8, "rep", 45, { spo: 1.5 }],
           ],
         },
       ];
+      /* Más nivel = entrevista más larga: F4 y F3 3 preguntas, F2 y FE 4, F1 5 */
       function sxPick(T) {
-        const last = SXQ[SXQ.length - 1],
-          out = [SXQ[0]],
-          pool = SXQ.slice(1, -1);
-        if (last.when(T)) out.push(last);
-        while (out.length < 3) out.push(pool.splice(R(0, pool.length - 1), 1)[0]);
-        return out;
+        const n = SXLV[T.se] >= 5 ? 5 : SXLV[T.se] >= 4 ? 4 : 3,
+          out = [],
+          cond = sxShuf(SXQ.filter((q) => q.when && q.when(T))),
+          pool = sxShuf(SXQ.slice(1).filter((q) => !q.when && (!q.ok || q.ok(T))));
+        cond.slice(0, n >= 5 ? 2 : 1).forEach((q) => out.push(q));
+        while (out.length < n - 1 && pool.length) out.push(pool.shift());
+        return [SXQ[0]].concat(sxShuf(out));
       }
       const sxDelta = (o, T) => {
         let d = typeof o[1] === "function" ? o[1](T) : o[1];
-        if (o[2] && S[o[2]] < o[3]) d = Math.min(d, -1);
+        if (o[4]) d += o[4][sxPers(T)] || 0;
+        if (sxFail(o)) d = Math.min(d, T.tier > 0.6 ? -1.5 : -1);
         return d;
       };
       const sxOffice = (T) => {
@@ -3867,39 +3987,51 @@
       function sxAsk() {
         const I = SXI,
           T = I.T;
-        if (I.n >= I.qs.length) return sxTable("", 1);
+        if (I.n >= I.qs.length) return sxFinish();
         const q = I.qs[I.n];
-        $("#app").innerHTML = `${sxOffice(T)}<div class="tn">${badge(T.n)}<span><b>Entrevista en ${T.n}</b><br><span class="mu">Pregunta ${I.n + 1} de ${I.qs.length} · te recibe el director deportivo</span></span></div>${I.react ? `<div class="pn mu">${I.react}</div>` : ""}<p class="sx-q">“${q.q(T)}”</p>${I.ord[I.n].map((j) => `<button class="cb" onclick="sxAns(${j})">${q.o[j][0]}</button>`).join("")}<button class="lk" style="margin-left:0" onclick="sxLeave()">Retirarme de la entrevista</button>`;
+        $("#app").innerHTML = `${sxOffice(T)}<div class="tn">${badge(T.n)}<span><b>Entrevista en ${T.n}</b><br><span class="mu">Pregunta ${I.n + 1} de ${I.qs.length} · te recibe ${I.dir}, dirección deportiva</span></span></div>${I.react ? `<div class="pn mu">${I.react}</div>` : ""}<p class="sx-q">“${q.q(T)}”</p>${I.ord[I.n].map((j) => `<button class="cb" onclick="sxAns(${j})">${q.o[j][0]}</button>`).join("")}<button class="lk" style="margin-left:0" onclick="sxLeave()">Retirarme de la entrevista</button>`;
         window.scrollTo(0, 0);
       }
       function sxAns(j) {
         const I = SXI,
-          d = sxDelta(I.qs[I.n].o[j], I.T);
-        I.imp += d + R(-4, 4) / 10;
-        I.react =
-          d >= 1.5
-            ? "Se nota que la respuesta les gustó."
-            : d > 0
-              ? "El director asiente y anota algo."
-              : d === 0
-                ? "El director no muestra ninguna reacción."
-                : "El director frunce el ceño.";
+          q = I.qs[I.n],
+          o = q.o[j],
+          d = sxDelta(o, I.T),
+          L = d >= 1.5 ? 0 : d >= 0.5 ? 1 : d > -0.5 ? 2 : d > -1.5 ? 3 : 4;
+        I.imp += d + R(-3, 3) / 10;
+        I.log.push({ k: q.k, d });
+        I.react = SXRE[I.pers][L] + (sxFail(o) ? ` Notan que eso no coincide con tu ${SXWHY[o[2]]}.` : "");
         I.n++;
         sxAsk();
+      }
+      /* Cierre de la entrevista: la impresión fija la paciencia con la que arrancás a negociar */
+      function sxFinish() {
+        const I = SXI,
+          avg = I.imp / I.qs.length,
+          lg = I.log.slice().sort((a, b) => b.d - a.d),
+          best = lg[0],
+          worst = lg[lg.length - 1];
+        I.pm = avg >= 1.15 ? 4 : avg < -0.17 ? 2 : 3;
+        I.pat = I.pm;
+        I.msg =
+          `Terminó la entrevista: impresión <b>${sxImp()}</b>.` +
+          (best.d >= 0.5 ? ` Lo que más les gustó: ${best.k}.` : "") +
+          (worst.d <= -0.5 ? ` Lo que menos les convenció: ${worst.k}.` : "") +
+          (I.pm === 4 ? " Quedaron conformes y negociarán con más paciencia." : I.pm === 2 ? " Llegás a la mesa con poco margen: tendrán menos paciencia." : "");
+        sxTable(I.msg, 1);
       }
       function sxLeave() {
         SXI = null;
         selfSearch();
       }
-      
       /* ---- Mesa de negociación: oferta y contraoferta ---- */
       const sxImp = () =>
-          SXI.imp >= 3.5 ? "Excelente" : SXI.imp >= 1.5 ? "Buena" : SXI.imp >= -0.5 ? "Correcta" : "Floja",
+          (SXI.imp / SXI.qs.length) >= 1.15 ? "Excelente" : (SXI.imp / SXI.qs.length) >= 0.5 ? "Buena" : (SXI.imp / SXI.qs.length) >= -0.17 ? "Correcta" : "Floja",
         sxQ = () =>
           cl(
             (SXI.T.merit - 0.5) * 1.1 +
               (SXI.T.palR - 0.5) * 0.35 +
-              SXI.imp * 0.05 +
+              (SXI.imp / SXI.qs.length) * 0.22 +
               (S.rep - 50) * 0.004 +
               (S.ag || 0) * 0.02,
             -0.6,
@@ -3981,10 +4113,10 @@
           row = (k, lab, ref) =>
             `<div class="sx-row"><div><b>${lab}</b><br><span class="mu">Mercado: €${ref} M</span></div><div class="sx-st"><button onclick="sxAdj('${k}',-1)" aria-label="Menos">−</button><b>€${o[k]} M</b><button onclick="sxAdj('${k}',1)" aria-label="Más">+</button></div></div>`,
           over = pay && o.pay > S.cash,
-          pats = "●".repeat(I.pat) + "○".repeat(3 - I.pat),
+          pats = "●".repeat(I.pat) + "○".repeat(Math.max(0, (I.pm || 3) - I.pat)),
           cn = I.counter;
         $("#app").innerHTML = `${sxOffice(T)}<div class="tn">${badge(T.n)}<span><b>Negociación con ${T.n}</b><br><span class="mu">${SERIES[T.se].n.replace("Fórmula ", "F")} · auto ${T.car} · ${T.fin.l}</span></span></div>
-      <p class="mu">Impresión de la entrevista: <b>${sxImp()}</b> · Tu palmarés para esta categoría: <b>${sxPalLbl(T)}</b> · Paciencia del equipo: <span class="sx-pat">${pats}</span></p>${T.need > 0.35 ? `<p class="mu">Están justos de dinero: les cuesta pagar sueldos, pero valoran más un aporte.</p>` : ""}
+      <p class="mu">Impresión de la entrevista: <b>${sxImp()}</b> · Tu palmarés para esta categoría: <b>${sxPalLbl(T)}</b> · Paciencia del equipo: <span class="sx-pat">${pats}</span> · Perfil: ${SXP[sxPers(T)].n}</p>${T.need > 0.35 ? `<p class="mu">Están justos de dinero: les cuesta pagar sueldos, pero valoran más un aporte.</p>` : ""}
       ${msg || I.msg ? `<div class="pn">${msg || I.msg}</div>` : ""}
       <div style="margin:10px 0"><button class="lk ${pay ? "" : "on"}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('sal')">Cobrar sueldo</button><button class="lk ${pay ? "on" : ""}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('pay')">Pagar por el asiento</button></div>
       ${
@@ -4066,6 +4198,8 @@
             note = ` La prensa criticó que pagaras por el asiento: −${l} de reputación.`;
           } else note = " Pagar por el asiento pasó casi desapercibido.";
         }
+        const sg = !pay && I.pm === 4 ? Math.max(1, Math.round(T.base.sal * 0.2)) : 0;
+        if (sg) note += ` Por la excelente entrevista, el equipo suma una prima de firma de €${sg} M.`;
         window._o = [{ se: T.se, n: T.n, c: T.car, f4: T.f4 }];
         window._pay = pay ? 1 : 0;
         window._ncOv = {
@@ -4073,6 +4207,7 @@
           bn: pay ? T.base.bn : d.bn,
           wb: pay ? T.base.wb : d.wb,
           pay,
+          sig: sg,
           note,
         };
         SXI = null;
@@ -6843,6 +6978,7 @@ ${hh ? `<h3>Campeones anteriores</h3><div class="tw"><table><tr><th>Año</th><th
         LGX = (h) => h;
       /* ===== NOVEDADES (changelog): para agregar una versión, sumá un objeto ARRIBA de CHANGELOG ===== */
       const CHANGELOG = [
+{v:"1.45",d:"29/11/2026",es:["Entrevistas rediseñadas en «Buscar equipos por mi cuenta»: cada equipo tiene un perfil (busca resultados, aportes de dinero, desarrollo o estabilidad) y la misma respuesta vale distinto según quién te escucha. El perfil se ve en la lista de equipos.","Las preguntas ahora son dilemas sin una única respuesta correcta, y hay más variedad (15 preguntas, algunas según tu situación: novato, con deudas o equipo con problemas de dinero). Las entrevistas en categorías altas son más largas: F4 y F3 tienen 3 preguntas, F2 y Fórmula E 4, y F1 5.","La entrevista pesa mucho más en la negociación: una impresión excelente te da más paciencia del equipo y una prima de firma, y una floja te deja con menos margen. El director tiene nombre, reacciona según el perfil del equipo y al terminar te resume qué les gustó y qué no.","Si afirmás algo que tu perfil no respalda (por ejemplo, decir que tenés patrocinadores con poca reputación), el equipo te lo hace notar y lo penaliza más en los equipos top."],pt:["Entrevistas redesenhadas em «Procurar equipes por conta própria»: cada equipe tem um perfil (busca resultados, aportes de dinheiro, desenvolvimento ou estabilidade) e a mesma resposta vale diferente conforme quem escuta. O perfil aparece na lista de equipes.","As perguntas agora são dilemas sem uma única resposta certa, com mais variedade (15 perguntas, algumas conforme sua situação: novato, com dívidas ou equipe com problemas de dinheiro). As entrevistas em categorias altas são mais longas: F4 e F3 têm 3 perguntas, F2 e Fórmula E 4, e F1 5.","A entrevista pesa muito mais na negociação: uma impressão excelente dá mais paciência da equipe e um bônus de assinatura, e uma fraca deixa você com menos margem. O diretor tem nome, reage conforme o perfil da equipe e, ao terminar, resume o que gostaram e o que não.","Se você afirmar algo que seu perfil não sustenta (por exemplo, dizer que tem patrocinadores com pouca reputação), a equipe percebe e penaliza mais nas equipes de topo."],en:["Interviews redesigned in «Find teams on my own»: every team has a profile (wants results, money, development or stability) and the same answer is worth different things depending on who is listening. The profile shows in the team list.","Questions are now dilemmas with no single right answer, with more variety (15 questions, some depending on your situation: rookie, in debt, or a team with money problems). Interviews at higher levels are longer: F4 and F3 have 3 questions, F2 and Formula E 4, and F1 5.","The interview weighs much more in the negotiation: an excellent impression gives you more patience from the team and a signing bonus, while a weak one leaves you less room. The director has a name, reacts according to the team profile and sums up what they liked and did not at the end.","If you claim something your profile does not back up (for example, saying you have sponsors with low reputation), the team notices and penalises it more at top teams."]},
 {v:"1.44",d:"29/11/2026",es:["La revista «The Pole Position» crece: las notas de fichajes, renovaciones, previas y campeones ahora llevan el logo del equipo, y la portada de campeón toma el color del equipo.","Nuevo: botón «Guardar portada» para descargar o compartir la portada como imagen.","Nueva hemeroteca: se guardan los titulares de las últimas 10 ediciones de tu partida y se abren desde la revista o desde tu perfil.","Nuevas secciones con datos: pronósticos de campeones (con balance de aciertos y fallos en la siguiente edición), rumores sobre tu futuro que se confirman o se desmienten, parrilla completa por equipo con favoritos primero y tu historial resumido.","Nuevas ediciones extra a mitad de temporada tras una victoria, un abandono o una rivalidad fuerte.","Corregido: al filtrar la revista por categoría ya no quedan huecos ni bordes vacíos. Más variantes de texto en las notas."],pt:["A revista «The Pole Position» cresce: as notícias de contratações, renovações, prévias e campeões agora levam o logo da equipe, e a capa de campeão usa a cor da equipe.","Novo: botão «Salvar capa» para baixar ou compartilhar a capa como imagem.","Nova hemeroteca: os títulos das últimas 10 edições da sua partida ficam salvos e abrem pela revista ou pelo seu perfil.","Novas seções com dados: prognósticos de campeões (com balanço de acertos e erros na edição seguinte), rumores sobre seu futuro que se confirmam ou são desmentidos, grid completo por equipe com favoritos primeiro e seu histórico resumido.","Novas edições extras no meio da temporada após uma vitória, um abandono ou uma rivalidade forte.","Corrigido: ao filtrar a revista por categoria não ficam mais vazios nem bordas sobrando. Mais variantes de texto nas notícias."],en:["The «The Pole Position» magazine grows: signing, renewal, preview and champion stories now carry the team logo, and the champion cover takes the team colour.","New: «Save cover» button to download or share the cover as an image.","New back-issues archive: headlines from the last 10 editions of your save are kept and open from the magazine or your profile.","New data sections: champion predictions (with a hit-or-miss recap in the next edition), rumours about your future that get confirmed or denied, the full grid by team with favourites first, and a summary of your history.","New mid-season extra editions after a win, a retirement or a strong rivalry.","Fixed: filtering the magazine by category no longer leaves gaps or empty borders. More text variants in the stories."]},
 {v:"1.43",d:"29/11/2026",es:["Las cuentas verificadas ahora muestran una palomita azul junto al nombre, y los moderadores una insignia MOD, en el ranking, el perfil y la barra superior."],pt:["As contas verificadas agora mostram um selo azul ao lado do nome, e os moderadores um selo MOD, no ranking, no perfil e na barra superior."],en:["Verified accounts now show a blue check next to their name, and moderators a MOD badge, in the leaderboard, profile and top bar."]},
 {v:"1.42",d:"29/11/2026",es:["Nuevo ranking global más ordenado: tabla con trofeos por categoría (F4, F3, F2, F1 y FE), trofeos totales, tiempo de juego y puntos. Puedes ordenarla por puntos, trofeos, victorias o tiempo, y tocar a cualquier piloto para ver su detalle.","Tu perfil ahora muestra tus trofeos en cada categoría (pilotos y constructores) y tu tiempo de juego.","Nuevo botón «Ranking» en la barra superior.","Cuentas verificadas (✔) y modo administrador, con un panel para gestionar verificados y ver los reportes."],pt:["Novo ranking global mais organizado: tabela com troféus por categoria (F4, F3, F2, F1 e FE), troféus totais, tempo de jogo e pontos. Você pode ordenar por pontos, troféus, vitórias ou tempo e tocar em qualquer piloto para ver os detalhes.","Seu perfil agora mostra seus troféus em cada categoria (pilotos e construtores) e seu tempo de jogo.","Novo botão «Ranking» na barra superior.","Contas verificadas (✔) e modo administrador, com um painel para gerenciar verificados e ver os relatos."],en:["New, better-organized global leaderboard: a table with trophies per category (F4, F3, F2, F1 and FE), total trophies, play time and points. Sort it by points, trophies, wins or time, and tap any driver to see their details.","Your profile now shows your trophies in each category (drivers and constructors) and your play time.","New «Ranking» button in the top bar.","Verified accounts (✔) and admin mode, with a panel to manage verified accounts and read reports."]},
