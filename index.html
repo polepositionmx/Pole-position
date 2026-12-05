@@ -1834,6 +1834,14 @@
       SERIES.f2.tb = 15;
       SERIES.f1.tb = 60;
       SERIES.fe.tb = 30;
+      /* v1.46: economía realista. rd2 = redondeo a 2 decimales (el dinero ya admite decimales).
+         FSC = escala de costos de categorías de chasis único (F4/F3/F2). */
+      const rd2 = (v) => Math.round(v * 100) / 100,
+        FSC = { f4: 0.1, f3: 0.45, f2: 0.6 },
+        EVS = { f4: 0.03, f3: 0.08, f2: 0.2, f1: 1, fe: 0.6 },
+        SPS = { f4: 0.03, f3: 0.1, f2: 0.15, f1: 0.35, fe: 0.3 },
+        TDC = { f4: 0.008, f3: 0.025, f2: 0.05 },
+        TACC = { f4: 0.2, f3: 0.6, f2: 1.5 };
       const SER0 = JSON.parse(
         JSON.stringify(
           Object.fromEntries(
@@ -1879,7 +1887,7 @@
             );
             if (k === S.series && t[0] === S.team)
               d += Math.round(S.boost * 0.4);
-            d = cl(d, -8, 9);
+            d = FSC[k] ? cl(d, -2, 2) : cl(d, -8, 9);
             const old = t[1];
             t[1] = cl(t[1] + d, 38, 99);
             dl[t[0]] = t[1] - old;
@@ -2893,6 +2901,7 @@
         ],
         ["Pedir una prueba en pista", "Suma chances moderadas.", 0.09, 0],
       ];
+      const tacCost = () => (TACC[S.series] != null ? TACC[S.series] : 5);
       function debut(msg) {
         const L = SERIES[S.series].teams;
         col();
@@ -2910,7 +2919,7 @@
         NT = i;
         const t = SERIES[S.series].teams[i];
         R_(
-          `<h2>Negociar con ${t[0]}</h2><div class="tn">${badge(t[0])}<span class="mu">Auto ${t[1]} · Chances actuales: ${Math.round(pOf(t) * 100)}%</span></div><p>El director del equipo te recibe. ¿Cómo encarás la negociación?</p>${TAC.map((a, j) => `<button class="cb" onclick="sign(${j})"><b>${a[0]}</b><br><span class="mu">${a[1]}</span></button>`).join("")}${(() => {
+          `<h2>Negociar con ${t[0]}</h2><div class="tn">${badge(t[0])}<span class="mu">Auto ${t[1]} · Chances actuales: ${Math.round(pOf(t) * 100)}%</span></div><p>El director del equipo te recibe. ¿Cómo encarás la negociación?</p>${TAC.map((a, j) => `<button class="cb" ${a[3] && S.cash < tacCost() ? "disabled style='opacity:.45'" : ""} onclick="sign(${j})"><b>${a[0]}</b><br><span class="mu">${a[1].replace("€5 M", "€" + tacCost() + " M")}</span></button>`).join("")}${(() => {
             const c = payCost(i),
               g = payGuar(i),
               b = payBonus(i);
@@ -2928,14 +2937,16 @@
           p = payGuar(NT) ? 1 : cl(pOf(t) + payBonus(NT), 0.04, 0.95);
         } else {
           const a = TAC[j];
-          cost = a[3];
+          cost = a[3] ? tacCost() : 0;
+          if (S.cash < cost) return neg(NT);
           p = cl(pOf(t) + a[2], 0.04, 0.97);
-          S.cash = Math.max(0, S.cash - cost);
+          S.cash = rd2(S.cash - cost);
         }
         if (Math.random() < p) {
           if (j === 3) {
-            S.cash -= cost;
+            S.cash = rd2(S.cash - cost);
             t[2] += cost;
+            S.seatAmt = cost;
             S.payNew = 1;
             S.rep = cl(S.rep - 2);
           }
@@ -3071,9 +3082,9 @@
       const payCost = (i) => {
           const X = SERIES[S.series],
             L = X.teams.length;
-          return Math.max(
-            3,
-            Math.round(X.pay * (0.3 + 0.5 * (1 - i / (L - 1)))),
+          return rd2(
+            Math.max(3, Math.round(X.pay * (0.3 + 0.5 * (1 - i / (L - 1))))) *
+              (FSC[S.series] || 1),
           );
         },
         payGuar = (i) => i >= Math.floor(SERIES[S.series].teams.length * 0.5),
@@ -3138,7 +3149,38 @@
           if (!x.me) x.r += R(-1, 2);
         });
       }
+      function testGo(n) {
+        const c = rd2(n * TDC[S.series]);
+        if (n > 0 && S.cash < c) return;
+        S.cash = rd2(S.cash - c);
+        SE.testDays = (SE.testDays || 0) + n;
+        SE.test = (SE.test || 0) + n * 0.5;
+        DCB();
+      }
+      function testStep(cb, m) {
+        DCB = cb;
+        DM = m || 1;
+        const k = S.series,
+          c = TDC[k],
+          left = Math.max(0, 6 - (SE.testDays || 0));
+        if (S.auto) {
+          const n = Math.min(left, 2);
+          if (n && S.cash >= n * c) return testGo(n);
+          return cb();
+        }
+        col();
+        R_(
+          `${card()}<h2>Días de test privados</h2><p class="mu">En ${SERIES[k].n} todos los autos son iguales (chasis único): no se desarrollan piezas. La diferencia está en el trabajo con tu ingeniero y los reglajes. Cada día de test cuesta €${c} M y mejora tu rendimiento esta temporada. Días usados: ${SE.testDays || 0}/6 · Tus fondos: €${S.cash} M.</p>${[0, 2, 4]
+            .filter((n) => n <= left)
+            .map(
+              (n) =>
+                `<button class="cb" ${n * c > S.cash ? "disabled style='opacity:.45'" : ""} onclick="testGo(${n})"><b>${n ? n + " días de test" : "No hacer test"}</b><br><span class="mu">${n ? "€" + rd2(n * c) + " M · +" + n * 0.5 + " de rendimiento" : "Sin gasto."}</span></button>`,
+            )
+            .join("")}<button class="lk" style="margin-left:0" onclick="S.auto=true;testStep(DCB,DM)">Activar test automático</button>`,
+        );
+      }
       function devStep(cb, m) {
+        if (FSC[S.series]) return testStep(cb, m);
         m = m || 1;
         if (S.auto) {
           devApply(
@@ -3261,27 +3303,27 @@
       }
       function spons() {
         const X = SERIES[S.series],
-          m = (X.pay / 8 + 0.6) * (1 + AG().spon),
+          m = (X.pay / 8 + 0.6) * (1 + AG().spon) * (SPS[S.series] != null ? SPS[S.series] : 1),
           n = Math.round(X.field * 0.3),
           A = [
             {
               k: "rank",
               v: n,
               t: `Terminar en el top ${n} del campeonato`,
-              r: Math.round(18 * m),
+              r: rd2(18 * m),
             },
-            { k: "pods", v: 3, t: "Lograr 3 podios", r: Math.round(14 * m) },
+            { k: "pods", v: 3, t: "Lograr 3 podios", r: rd2(14 * m) },
             {
               k: "dnf",
               v: 2,
               t: "Abandonar como máximo 2 veces",
-              r: Math.round(10 * m),
+              r: rd2(10 * m),
             },
             {
               k: "wins",
               v: 1,
               t: "Ganar al menos una carrera",
-              r: Math.round(22 * m),
+              r: rd2(22 * m),
             },
           ]
             .concat(XSP(X, m, n))
@@ -3320,7 +3362,7 @@
                     (0.35 + tier * tier * 3.4) *
                     (1 + S.rep / 250) *
                     (1 + a.sal) *
-                    DFM(),
+                    DFM() * (S.series === "f1" ? 1 + tier ** 3 * 1.5 : 1),
                 ),
               ),
           bn: Math.max(1, Math.round(u * (0.3 + tier * 0.9))),
@@ -3334,6 +3376,18 @@
           msg: "",
         };
         NC.y = cl(2, durR()[0], durR()[1]);
+        const FS = FSC[S.series];
+        if (FS) {
+          /* categorías de chasis único: el piloto paga, no cobra */
+          NC.pay = true;
+          NC.sal = 0;
+          NC.bn = 0;
+          NC.wb = 0;
+          NC.sig = 0;
+          NC.fee = S.payNew
+            ? S.seatAmt || 0
+            : rd2(Math.max(3, Math.round(SERIES[S.series].pay * (0.3 + 0.5 * tier))) * FS);
+        } else NC.fee = NC.pay && S.payNew ? S.seatAmt || 0 : 0;
         if (window._ncOv) {
           const v = window._ncOv;
           window._ncOv = null;
@@ -3342,6 +3396,12 @@
           NC.bn = v.bn;
           NC.wb = v.wb;
           if (v.sig) NC.sig = Math.max(NC.sig, v.sig);
+          if (FS) {
+            NC.pay = true;
+            NC.sal = 0;
+            NC.bn = 0;
+            NC.wb = 0;
+          }
           NC.pat = 0;
           NC.msg =
             "Condiciones acordadas en la entrevista. Solo falta definir la duración." +
@@ -3372,7 +3432,7 @@
         const X = SERIES[S.series],
           y = NC.y,
           cx = NC.cl && y >= 2;
-        return `<div class="paper${signed ? " sgd" : ""}"><div class="ph">${badge(S.team)}<div><b>CONTRATO DE PILOTO</b><small>${X.n} · Temporada ${S.season}</small></div></div><p>En el paddock, entre <b>${S.team}</b> (“el Equipo”) y <b>${S.name}</b> (“el Piloto”), ambas partes acuerdan lo siguiente:</p><ol><li><b>Duración.</b> ${y} temporada${y > 1 ? "s" : ""}.</li><li><b>Remuneración.</b> ${NC.pay ? "El Piloto aporta al Equipo el patrocinio acordado y no percibe sueldo." : "€" + NC.sal + " M por temporada."}</li><li><b>Bonificación por podio.</b> €${NC.bn} M por cada podio.</li><li><b>Bonificación por victoria.</b> €${NC.wb} M por cada victoria.</li><li><b>Prima de firma.</b> ${sigT() ? "€" + sigT() + " M al firmar." : "No se acuerda prima."}</li><li><b>Cláusula de salida.</b> ${cx ? "El Piloto puede rescindir si termina entre los 3 primeros del campeonato." : "No incluida."}</li>${S.ag ? `<li><b>Representación.</b> Negociado con un representante (${AGB[S.ag].n}); comisión anual de €${AG().fee} M a cargo del Piloto.</li>` : ""}</ol><div class="sig"><div><i>${signed ? S.name : "&nbsp;"}</i>El Piloto</div><div><i>${signed ? S.team : "&nbsp;"}</i>El Equipo</div></div>${signed ? `<span class="stamp">FIRMADO</span>` : ""}</div>`;
+        return `<div class="paper${signed ? " sgd" : ""}"><div class="ph">${badge(S.team)}<div><b>CONTRATO DE PILOTO</b><small>${X.n} · Temporada ${S.season}</small></div></div><p>En el paddock, entre <b>${S.team}</b> (“el Equipo”) y <b>${S.name}</b> (“el Piloto”), ambas partes acuerdan lo siguiente:</p><ol><li><b>Duración.</b> ${y} temporada${y > 1 ? "s" : ""}.</li><li><b>Remuneración.</b> ${NC.pay ? (NC.fee ? "El Piloto aporta al Equipo €" + NC.fee + " M por temporada (cuota del asiento) y no percibe sueldo." : "El Piloto aporta al Equipo el patrocinio acordado y no percibe sueldo.") : "€" + NC.sal + " M por temporada."}</li><li><b>Bonificación por podio.</b> ${NC.bn ? "€" + NC.bn + " M por cada podio." : "No se pacta bonificación."}</li><li><b>Bonificación por victoria.</b> ${NC.wb ? "€" + NC.wb + " M por cada victoria." : "No se pacta bonificación."}</li><li><b>Prima de firma.</b> ${sigT() ? "€" + sigT() + " M al firmar." : "No se acuerda prima."}</li><li><b>Cláusula de salida.</b> ${cx ? "El Piloto puede rescindir si termina entre los 3 primeros del campeonato." : "No incluida."}</li>${S.ag ? `<li><b>Representación.</b> Negociado con un representante (${AGB[S.ag].n}); comisión anual de €${AG().fee} M a cargo del Piloto.</li>` : ""}</ol><div class="sig"><div><i>${signed ? S.name : "&nbsp;"}</i>El Piloto</div><div><i>${signed ? S.team : "&nbsp;"}</i>El Equipo</div></div>${signed ? `<span class="stamp">FIRMADO</span>` : ""}</div>`;
       };
       function contract() {
         col();
@@ -3386,7 +3446,7 @@
             ["wb", "Pedir bonus por victoria"],
             ["sig", "Pedir prima de firma"],
             ["cl", "Pedir cláusula de salida"],
-          ],
+          ].filter(([k]) => !FSC[S.series] || k === "cl"),
           pat = "●".repeat(NC.pat) + "○".repeat(3 - NC.pat);
         R_(
           `<h2>Contrato con ${S.team}</h2><p class="mu">El equipo te presenta su oferta. Podés firmarla tal cual o negociar cláusulas, pero cada negativa agota su paciencia: <b>${pat}</b>${S.ag ? ` · Tu representante (${AGB[S.ag].n}) mejora tus chances.` : ""}</p>${paperHtml(0)}${ctWhy()}${NC.msg ? `<div class="pn">${NC.msg}</div>` : ""}<h3>Duración</h3><div>${[1, 2, 3].map((y) => `<button class="lk ${NC.y === y ? "on" : ""}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="cY(${y})">${y} ${y > 1 ? "años" : "año"}</button>`).join("")}</div><p class="mu">1 año: flexibilidad total. 3 años: prima de firma extra, pero sin cláusula de salida.<br><b>El equipo acepta de ${durR()[0]} a ${durR()[1]} año${durR()[1] > 1 ? "s" : ""}.</b></p><h3>Negociar</h3>${rows
@@ -3452,18 +3512,33 @@
         cView();
       }
       function cSign() {
+        if (NC.pay && NC.fee && !S.payNew && S.cash < NC.fee) {
+          BKC = { need: () => rd2(NC.fee - S.cash), after: "cSign()" };
+          return brokeScreen(rd2(NC.fee - S.cash));
+        }
         const y = NC.y,
           sg = sigT();
         S.paid = S.payNew ? y : 0;
+        const pre = S.payNew;
+        S.seatFee = NC.pay ? NC.fee || 0 : 0;
+        let feeMsg = "";
+        if (NC.pay && NC.fee && !pre) {
+          S.cash = rd2(S.cash - NC.fee);
+          const tmF = myTm();
+          if (tmF) tmF[2] += NC.fee;
+          S.seatAmt = NC.fee;
+          S.paid = y;
+          feeMsg = `<p class="mu">Pagaste €${NC.fee} M por el asiento de esta temporada.${S.cash < 0 ? " Quedaste en deuda." : ""}</p>`;
+        }
         S.payNew = 0;
         S.cy = y - 1;
         S.sal = NC.sal;
         S.bn = NC.bn;
         S.wb = NC.wb;
         S.cl = NC.cl && y >= 2 ? 1 : 0;
-        S.cash += sg;
+        S.cash = rd2(S.cash + sg);
         R_(
-          `<h2>Contrato firmado</h2>${paperHtml(1)}${sg ? `<p class="mu">Cobraste una prima de firma de €${sg} M.</p>` : ""}<button class="go" onclick="preseason()">Empezar la temporada</button>`,
+          `<h2>Contrato firmado</h2>${paperHtml(1)}${feeMsg}${sg ? `<p class="mu">Cobraste una prima de firma de €${sg} M.</p>` : ""}<button class="go" onclick="preseason()">Empezar la temporada</button>`,
         );
       }
       const AGN = ["ninguno", "regular", "top"],
@@ -3505,12 +3580,19 @@
             rep: 4,
           },
         ],
-        AG = () => AGB[S.ag || 0];
+        /* v1.47: el representante cobra según la categoría (en F4 no pide lo mismo que en F1) */
+        AGS = { f4: 0.05, f3: 0.15, f2: 0.4 },
+        agS = (i) => {
+          const a = AGB[i],
+            k = AGS[S.series];
+          return k ? Object.assign({}, a, { cost: rd2(a.cost * k), fee: rd2(a.fee * k) }) : a;
+        },
+        AG = () => agS(S.ag || 0);
       function agent() {
         const D = [
           "Sin costo. Negociás solo y dependés de tu reputación.",
-          "€10 M y €2 M por año. +1 oferta extra de equipos, premios de patrocinio +15 %, +15 % de sueldo en los contratos, más chances al negociar y +2 de reputación. A veces se equivoca (15 % de perder una oferta).",
-          "€25 M y €6 M por año. +2 ofertas extra, una opción más de patrocinador con premios +35 %, +40 % de sueldo, prima de firma, muchas más chances al negociar y +4 de reputación.",
+          "€" + agS(1).cost + " M y €" + agS(1).fee + " M por año. +1 oferta extra de equipos, premios de patrocinio +15 %, +15 % de sueldo en los contratos, más chances al negociar y +2 de reputación. A veces se equivoca (15 % de perder una oferta).",
+          "€" + agS(2).cost + " M y €" + agS(2).fee + " M por año. +2 ofertas extra, una opción más de patrocinador con premios +35 %, +40 % de sueldo, prima de firma, muchas más chances al negociar y +4 de reputación.",
         ];
         $("#app").innerHTML =
           `<h2>Representante</h2><p class="mu">Fondos: €${S.cash} M. Un buen representante mejora tus ofertas, tus contratos y tus patrocinios, pero cobra cada año.</p>${AGB.map((a, i) => `<button class="cb ${S.ag === i ? "on" : ""}" onclick="hireAg(${i})"><b>${a.n}</b>${S.ag === i ? " · activo" : ""}<br><span class="mu">${D[i]}</span></button>`).join("")}<p id="ag" class="mu">${S.agMsg || ""}</p><button class="go" onclick="back()">Volver a las ofertas</button>`;
@@ -3538,22 +3620,23 @@
           t = X.teams[idx],
           c = payCost(idx);
         if (S.cash < c) return;
-        S.cash -= c;
+        S.cash = rd2(S.cash - c);
         t[2] += c;
         S.rep = cl(S.rep - 2);
         window._o = [{ se: S.series, n: t[0], c: t[1] }];
+        window._seatFee = c;
         window._pay = 1;
         take(0);
       }
       function hireAg(i) {
-        const A = AGB[i],
-          o = AGB[S.ag || 0];
+        const A = agS(i),
+          o = agS(S.ag || 0);
         if (i > S.ag) {
           if (S.cash < A.cost) {
             $("#ag").textContent = "No te alcanzan los fondos.";
             return;
           }
-          S.cash -= A.cost;
+          S.cash = rd2(S.cash - A.cost);
           S.rep = cl(S.rep + A.rep - o.rep);
           S.agMsg = `Contrataste a un representante ${A.n}. Ya notás los beneficios: mejores ofertas, contratos y patrocinios.`;
         }
@@ -3581,7 +3664,7 @@
           sxIsF4x(k) ? F4D.find((x) => x.id === k.slice(3)).n : SERIES[k].n,
         sxCol = (k) =>
           sxIsF4x(k) ? F4D.find((x) => x.id === k.slice(3)).col : SERIES[k].col,
-        sxCap = (se) => Math.max(5, Math.round(SERIES[se].pay * 0.8));
+        sxCap = (se) => FSC[se] ? rd2(5 * FSC[se]) : Math.max(5, Math.round(SERIES[se].pay * 0.8));
       
       /* Palmarés: pesa más una F1 que una F4; entre las F4, pesa el prestigio del campeonato */
       function sxPal() {
@@ -3635,12 +3718,12 @@
           sal: Math.max(
             1,
             Math.round(
-              u * (0.35 + T.tier * T.tier * 3.4) * (1 + S.rep / 250) * (1 + a.sal) * DFM(),
+              u * (0.35 + T.tier * T.tier * 3.4) * (1 + S.rep / 250) * (1 + a.sal) * DFM() * (T.se === "f1" ? 1 + T.tier ** 3 * 1.5 : 1),
             ),
           ),
           bn: Math.max(1, Math.round(u * (0.3 + T.tier * 0.9))),
           wb: Math.max(1, Math.round(u * (0.5 + T.tier * 1.4))),
-          pay: Math.max(3, Math.round(X.pay * (0.3 + 0.5 * T.tier))),
+          pay: rd2(Math.max(3, Math.round(X.pay * (0.3 + 0.5 * T.tier))) * (FSC[T.se] || 1)),
         };
         T.ePods = 1 + 5 * T.tier;
         T.eWins = 3 * T.tier * T.tier;
@@ -4053,7 +4136,7 @@
           eff = cl(1 - 0.3 * T.gap, 0.25, 1),
           value =
             baseCost * (1 + 1.2 * q) +
-            (pay ? o.pay * (0.6 + 1.2 * T.need) * eff : 0);
+            (pay ? (o.pay / (FSC[T.se] || 1)) * (0.6 + 1.2 * T.need) * eff : 0);
         return (value - cost) / baseCost;
       }
       function sxCounter(o) {
@@ -4062,7 +4145,7 @@
           req = sxReq(T) + 0.02 - SXI.noise,
           c = { mode: o.mode, sal: o.sal, bn: o.bn, wb: o.wb, pay: o.pay },
           step = Math.max(1, Math.round(B.sal / 8)),
-          ps = Math.max(1, Math.round(B.pay / 10)),
+          ps = FSC[T.se] ? rd2(Math.max(0.02, B.pay / 10)) : Math.max(1, Math.round(B.pay / 10)),
           ok = () => sxMargin(c) >= req;
         let g = 0;
         if (c.mode === "sal") {
@@ -4076,7 +4159,7 @@
             c.pay = 0;
           }
         }
-        if (c.mode === "pay") while (!ok() && g++ < 600) c.pay += ps;
+        if (c.mode === "pay") while (!ok() && g++ < 600) c.pay = rd2(c.pay + ps);
         return c;
       }
       const sxStep = (k) => {
@@ -4085,13 +4168,13 @@
           sal: Math.max(1, Math.round(B.sal / 8)),
           bn: Math.max(1, Math.round(B.bn / 5)),
           wb: Math.max(1, Math.round(B.wb / 5)),
-          pay: Math.max(1, Math.round(B.pay / 10)),
+          pay: FSC[SXI.T.se] ? rd2(Math.max(0.02, B.pay / 10)) : Math.max(1, Math.round(B.pay / 10)),
         }[k];
       };
       function sxAdj(k, d) {
         const o = SXI.o,
           s = sxStep(k);
-        o[k] = cl(o[k] + d * s, k === "sal" || k === "pay" ? 0 : 1, k === "pay" ? sxMax() : 999);
+        o[k] = rd2(cl(o[k] + d * s, k === "sal" || k === "pay" ? 0 : 1, k === "pay" ? sxMax() : 999));
         SXI.counter = null;
         SXI.msg = "";
         sxTable(SXI.msg, 0);
@@ -4107,7 +4190,7 @@
         const I = SXI,
           T = I.T,
           B = T.base;
-        if (!I.o) I.o = { mode: "sal", sal: B.sal, bn: B.bn, wb: B.wb, pay: 0 };
+        if (!I.o) I.o = FSC[T.se] ? { mode: "pay", sal: 0, bn: B.bn, wb: B.wb, pay: Math.min(B.pay, sxMax()) } : { mode: "sal", sal: B.sal, bn: B.bn, wb: B.wb, pay: 0 };
         const o = I.o,
           pay = o.mode === "pay",
           row = (k, lab, ref) =>
@@ -4118,10 +4201,10 @@
         $("#app").innerHTML = `${sxOffice(T)}<div class="tn">${badge(T.n)}<span><b>Negociación con ${T.n}</b><br><span class="mu">${SERIES[T.se].n.replace("Fórmula ", "F")} · auto ${T.car} · ${T.fin.l}</span></span></div>
       <p class="mu">Impresión de la entrevista: <b>${sxImp()}</b> · Tu palmarés para esta categoría: <b>${sxPalLbl(T)}</b> · Paciencia del equipo: <span class="sx-pat">${pats}</span> · Perfil: ${SXP[sxPers(T)].n}</p>${T.need > 0.35 ? `<p class="mu">Están justos de dinero: les cuesta pagar sueldos, pero valoran más un aporte.</p>` : ""}
       ${msg || I.msg ? `<div class="pn">${msg || I.msg}</div>` : ""}
-      <div style="margin:10px 0"><button class="lk ${pay ? "" : "on"}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('sal')">Cobrar sueldo</button><button class="lk ${pay ? "on" : ""}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('pay')">Pagar por el asiento</button></div>
+      <div style="margin:10px 0">${FSC[T.se] ? "" : `<button class="lk ${pay ? "" : "on"}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('sal')">Cobrar sueldo</button>`}<button class="lk ${pay ? "on" : ""}" style="--c:var(--sc);margin:0 6px 6px 0" onclick="sxMode('pay')">Pagar por el asiento</button></div>
       ${
           pay
-            ? `${row("pay", "Aporte por el asiento", B.pay)}<p class="mu">Sin sueldo; bonus fijos de €${B.bn} M por podio y €${B.wb} M por victoria. El aporte va al presupuesto del equipo. Tus fondos: €${S.cash} M${over ? ` · <span class="sx-neg">te endeudás €${o.pay - Math.max(0, S.cash)} M (interés del 10 % anual)</span>` : ` · podés endeudarte hasta €${sxCap(T.se)} M`}. Pagar puede costarte reputación: te ven como piloto de pago en vez de uno que sube por mérito.</p>`
+            ? `${row("pay", "Aporte por el asiento", B.pay)}<p class="mu">${FSC[T.se] ? "Sin sueldo ni bonus: en esta categoría los pilotos pagan el asiento, y la cuota se cobra cada temporada." : "Sin sueldo; bonus fijos de €" + B.bn + " M por podio y €" + B.wb + " M por victoria."} El aporte va al presupuesto del equipo. Tus fondos: €${S.cash} M${over ? ` · <span class="sx-neg">te endeudás €${rd2(o.pay - Math.max(0, S.cash))} M (interés del 10 % anual)</span>` : ` · podés endeudarte hasta €${sxCap(T.se)} M`}. Pagar puede costarte reputación: te ven como piloto de pago en vez de uno que sube por mérito.</p>`
             : `${row("sal", "Sueldo por temporada", B.sal)}${row("bn", "Bonus por podio", B.bn)}${row("wb", "Bonus por victoria", B.wb)}`
         }
       <button class="go" ${over && o.pay > sxMax() ? "disabled" : ""} onclick="sxOffer()">Hacer esta oferta</button>
@@ -4131,7 +4214,7 @@
       }
       const sxSum = (d) =>
         d.mode === "pay"
-          ? `Pagás €${d.pay} M por el asiento · bonus fijos`
+          ? `Pagás €${d.pay} M por el asiento${SXI && FSC[SXI.T.se] ? " (cada temporada)" : " · bonus fijos"}`
           : `Sueldo €${d.sal} M · podio €${d.bn} M · victoria €${d.wb} M`;
       function sxOffer() {
         const I = SXI,
@@ -4167,7 +4250,7 @@
         const I = SXI,
           T = I.T,
           pay = d.mode === "pay",
-          debt = pay ? Math.max(0, d.pay - Math.max(0, S.cash)) : 0;
+          debt = pay ? rd2(Math.max(0, d.pay - Math.max(0, S.cash))) : 0;
         I.deal = d;
         $("#app").innerHTML = `${sxOffice(T)}<div class="pn"><div class="tn">${badge(T.n)}<span><b>¡Hay acuerdo con ${T.n}!</b></span></div><p>${sxSum(d)}.</p>${debt ? `<p class="sx-neg">Vas a quedar con €${debt} M de deuda. Los intereses y tu reputación van a sentirlo.</p>` : ""}${pay ? `<p class="mu">Tu aporte entra al presupuesto del equipo. Hay chances de que la prensa te critique por pagar en vez de ganarte el asiento.</p>` : ""}<p class="mu">Falta ajustar la duración en el contrato final.</p></div><button class="go" onclick="sxSign()">Firmar y ver el contrato</button><button class="lk" style="margin-left:0" onclick="sxLeave()">No firmar</button>`;
         window.scrollTo(0, 0);
@@ -4180,7 +4263,8 @@
         let note = "";
         if (pay) {
           if (d.pay > sxMax()) return sxTable("No te alcanza ni endeudándote.", 1);
-          S.cash -= d.pay;
+          S.cash = rd2(S.cash - d.pay);
+          window._seatFee = d.pay;
           const tm = SERIES[T.se].teams.find((t) => t[0] === T.n);
           if (tm && T.bud != null) tm[2] += d.pay;
           const pr = cl(
@@ -4204,8 +4288,8 @@
         window._pay = pay ? 1 : 0;
         window._ncOv = {
           sal: pay ? 0 : d.sal,
-          bn: pay ? T.base.bn : d.bn,
-          wb: pay ? T.base.wb : d.wb,
+          bn: FSC[T.se] ? 0 : pay ? T.base.bn : d.bn,
+          wb: FSC[T.se] ? 0 : pay ? T.base.wb : d.wb,
           pay,
           sig: sg,
           note,
@@ -6978,6 +7062,8 @@ ${hh ? `<h3>Campeones anteriores</h3><div class="tw"><table><tr><th>Año</th><th
         LGX = (h) => h;
       /* ===== NOVEDADES (changelog): para agregar una versión, sumá un objeto ARRIBA de CHANGELOG ===== */
       const CHANGELOG = [
+{v:"1.47",d:"04/12/2026",es:["Si te quedás sin dinero para costear la próxima temporada (cuota del asiento sin fondos, o deuda con un contrato de pago), el juego te frena: tenés que conseguir un patrocinador o retirarte. Tenés 3 intentos por temporada con tres tipos de patrocinador (local, regional y marca grande), con chances y montos distintos según tu reputación, tus resultados y tu representante.","El representante ahora cobra según la categoría: contratarlo y su comisión anual son mucho más baratos en F4, F3 y F2 que en F1.","Salarios de F1 más realistas: los pilotos de equipos top pueden cobrar bastante más que antes, mientras que los de equipos chicos siguen cobrando poco."],pt:["Se você ficar sem dinheiro para custear a próxima temporada (cota do assento sem fundos, ou dívida com um contrato pago), o jogo te trava: você precisa conseguir um patrocinador ou se aposentar. São 3 tentativas por temporada com três tipos de patrocinador (local, regional e marca grande), com chances e valores diferentes conforme sua reputação, resultados e agente.","O agente agora cobra conforme a categoria: contratá-lo e a comissão anual ficam bem mais baratos em F4, F3 e F2 do que em F1.","Salários da F1 mais realistas: pilotos de equipes de ponta podem ganhar bem mais do que antes, enquanto os de equipes pequenas continuam ganhando pouco."],en:["If you run out of money to pay for the next season (an unaffordable seat fee, or debt with a pay contract), the game stops you: you must find a sponsor or retire. You get 3 attempts per season with three kinds of sponsor (local, regional and big brand), each with different odds and amounts depending on your reputation, results and agent.","The agent now charges according to the category: hiring one and the yearly commission are much cheaper in F4, F3 and F2 than in F1.","More realistic F1 salaries: drivers at top teams can earn much more than before, while those at small teams still earn little."]},
+{v:"1.46",d:"04/12/2026",es:["Economía más realista. El dinero ahora puede quedar en negativo: los gastos de eventos, tácticas de negociación y la comisión del representante ya se descuentan aunque tengas 0 (antes se frenaban en 0 y salías gratis). Las deudas pagan interés al cierre de temporada.","F4, F3 y F2 son categorías de chasis único: los pilotos pagan el asiento y no cobran sueldo ni bonus. Los costos se acercan a los reales (F4 ≈ €0,3 M, F3 ≈ €1,35 M, F2 ≈ €1,9–3,7 M por temporada) y la cuota se cobra cada temporada del contrato, no solo al firmar.","Los autos de F4/F3/F2 son prácticamente iguales: la diferencia entre equipos se redujo mucho y ya no se desarrollan piezas. En su lugar hay días de test privados (cuestan dinero y mejoran tu rendimiento personal). El desarrollo del auto queda para F1 y Fórmula E.","Los montos de eventos y patrocinadores ahora escalan con la categoría (antes un evento de F4 daba lo mismo que uno de F1). Se eliminó el ingreso gratuito de F4/F3/F2 y el premio de constructores en esas categorías va al equipo, no al piloto. En F1 y Fórmula E el ingreso pasivo y los patrocinios se redujeron.","Ahora el dinero admite decimales (por ejemplo €0,3 M)."],pt:["Economia mais realista. O dinheiro agora pode ficar negativo: gastos de eventos, táticas de negociação e a comissão do agente passam a ser descontados mesmo com 0 (antes paravam em 0). Dívidas pagam juros no fim da temporada.","F4, F3 e F2 são categorias de chassi único: os pilotos pagam pelo assento e não recebem salário nem bônus. Os custos ficam próximos dos reais (F4 ≈ €0,3 M, F3 ≈ €1,35 M, F2 ≈ €1,9–3,7 M por temporada) e a cota é cobrada a cada temporada do contrato, não só na assinatura.","Os carros de F4/F3/F2 são praticamente iguais: a diferença entre equipes diminuiu muito e não há mais desenvolvimento de peças. Em vez disso há dias de teste privados (custam dinheiro e melhoram seu desempenho pessoal). O desenvolvimento do carro fica para F1 e Fórmula E.","Os valores de eventos e patrocinadores agora escalam com a categoria. Foi removida a renda gratuita de F4/F3/F2 e o prêmio de construtores nessas categorias vai para a equipe, não para o piloto. Em F1 e Fórmula E a renda passiva e os patrocínios foram reduzidos.","Agora o dinheiro aceita decimais (por exemplo €0,3 M)."],en:["More realistic economy. Money can now go negative: event costs, negotiation tactics and the agent's commission are charged even when you have 0 (before, they stopped at 0 and were free). Debts pay interest at the end of the season.","F4, F3 and F2 are single-chassis categories: drivers pay for the seat and get no salary or bonuses. Costs are now close to real life (F4 ≈ €0.3 M, F3 ≈ €1.35 M, F2 ≈ €1.9–3.7 M per season) and the fee is charged every season of the contract, not only at signing.","F4/F3/F2 cars are practically identical: the gap between teams is much smaller and parts are no longer developed. Instead there are private test days (they cost money and improve your personal performance). Car development stays for F1 and Formula E.","Event and sponsor amounts now scale with the category. The free income in F4/F3/F2 is gone and the constructors' prize in those categories goes to the team, not the driver. In F1 and Formula E passive income and sponsorships were reduced.","Money now supports decimals (for example €0.3 M)."]},
 {v:"1.45",d:"29/11/2026",es:["Entrevistas rediseñadas en «Buscar equipos por mi cuenta»: cada equipo tiene un perfil (busca resultados, aportes de dinero, desarrollo o estabilidad) y la misma respuesta vale distinto según quién te escucha. El perfil se ve en la lista de equipos.","Las preguntas ahora son dilemas sin una única respuesta correcta, y hay más variedad (15 preguntas, algunas según tu situación: novato, con deudas o equipo con problemas de dinero). Las entrevistas en categorías altas son más largas: F4 y F3 tienen 3 preguntas, F2 y Fórmula E 4, y F1 5.","La entrevista pesa mucho más en la negociación: una impresión excelente te da más paciencia del equipo y una prima de firma, y una floja te deja con menos margen. El director tiene nombre, reacciona según el perfil del equipo y al terminar te resume qué les gustó y qué no.","Si afirmás algo que tu perfil no respalda (por ejemplo, decir que tenés patrocinadores con poca reputación), el equipo te lo hace notar y lo penaliza más en los equipos top."],pt:["Entrevistas redesenhadas em «Procurar equipes por conta própria»: cada equipe tem um perfil (busca resultados, aportes de dinheiro, desenvolvimento ou estabilidade) e a mesma resposta vale diferente conforme quem escuta. O perfil aparece na lista de equipes.","As perguntas agora são dilemas sem uma única resposta certa, com mais variedade (15 perguntas, algumas conforme sua situação: novato, com dívidas ou equipe com problemas de dinheiro). As entrevistas em categorias altas são mais longas: F4 e F3 têm 3 perguntas, F2 e Fórmula E 4, e F1 5.","A entrevista pesa muito mais na negociação: uma impressão excelente dá mais paciência da equipe e um bônus de assinatura, e uma fraca deixa você com menos margem. O diretor tem nome, reage conforme o perfil da equipe e, ao terminar, resume o que gostaram e o que não.","Se você afirmar algo que seu perfil não sustenta (por exemplo, dizer que tem patrocinadores com pouca reputação), a equipe percebe e penaliza mais nas equipes de topo."],en:["Interviews redesigned in «Find teams on my own»: every team has a profile (wants results, money, development or stability) and the same answer is worth different things depending on who is listening. The profile shows in the team list.","Questions are now dilemmas with no single right answer, with more variety (15 questions, some depending on your situation: rookie, in debt, or a team with money problems). Interviews at higher levels are longer: F4 and F3 have 3 questions, F2 and Formula E 4, and F1 5.","The interview weighs much more in the negotiation: an excellent impression gives you more patience from the team and a signing bonus, while a weak one leaves you less room. The director has a name, reacts according to the team profile and sums up what they liked and did not at the end.","If you claim something your profile does not back up (for example, saying you have sponsors with low reputation), the team notices and penalises it more at top teams."]},
 {v:"1.44",d:"29/11/2026",es:["La revista «The Pole Position» crece: las notas de fichajes, renovaciones, previas y campeones ahora llevan el logo del equipo, y la portada de campeón toma el color del equipo.","Nuevo: botón «Guardar portada» para descargar o compartir la portada como imagen.","Nueva hemeroteca: se guardan los titulares de las últimas 10 ediciones de tu partida y se abren desde la revista o desde tu perfil.","Nuevas secciones con datos: pronósticos de campeones (con balance de aciertos y fallos en la siguiente edición), rumores sobre tu futuro que se confirman o se desmienten, parrilla completa por equipo con favoritos primero y tu historial resumido.","Nuevas ediciones extra a mitad de temporada tras una victoria, un abandono o una rivalidad fuerte.","Corregido: al filtrar la revista por categoría ya no quedan huecos ni bordes vacíos. Más variantes de texto en las notas."],pt:["A revista «The Pole Position» cresce: as notícias de contratações, renovações, prévias e campeões agora levam o logo da equipe, e a capa de campeão usa a cor da equipe.","Novo: botão «Salvar capa» para baixar ou compartilhar a capa como imagem.","Nova hemeroteca: os títulos das últimas 10 edições da sua partida ficam salvos e abrem pela revista ou pelo seu perfil.","Novas seções com dados: prognósticos de campeões (com balanço de acertos e erros na edição seguinte), rumores sobre seu futuro que se confirmam ou são desmentidos, grid completo por equipe com favoritos primeiro e seu histórico resumido.","Novas edições extras no meio da temporada após uma vitória, um abandono ou uma rivalidade forte.","Corrigido: ao filtrar a revista por categoria não ficam mais vazios nem bordas sobrando. Mais variantes de texto nas notícias."],en:["The «The Pole Position» magazine grows: signing, renewal, preview and champion stories now carry the team logo, and the champion cover takes the team colour.","New: «Save cover» button to download or share the cover as an image.","New back-issues archive: headlines from the last 10 editions of your save are kept and open from the magazine or your profile.","New data sections: champion predictions (with a hit-or-miss recap in the next edition), rumours about your future that get confirmed or denied, the full grid by team with favourites first, and a summary of your history.","New mid-season extra editions after a win, a retirement or a strong rivalry.","Fixed: filtering the magazine by category no longer leaves gaps or empty borders. More text variants in the stories."]},
 {v:"1.43",d:"29/11/2026",es:["Las cuentas verificadas ahora muestran una palomita azul junto al nombre, y los moderadores una insignia MOD, en el ranking, el perfil y la barra superior."],pt:["As contas verificadas agora mostram um selo azul ao lado do nome, e os moderadores um selo MOD, no ranking, no perfil e na barra superior."],en:["Verified accounts now show a blue check next to their name, and moderators a MOD badge, in the leaderboard, profile and top bar."]},
@@ -9804,7 +9890,7 @@ ${hh ? `<h3>Campeones anteriores</h3><div class="tw"><table><tr><th>Año</th><th
       function faClr() { cancelAnimationFrame(FA && FA.raf); (FA && FA.tm || []).forEach(clearTimeout); }
       function faW(h) { faClr(); document.documentElement.style.setProperty("--sc", "#7b2cf5"); R_(`<div class="pn" style="border-left:6px solid #7b2cf5;max-width:760px;margin:0 auto"><div class="mu" style="letter-spacing:.08em">F1 ACADEMY ${FA && FA.yr ? "· " + FA.yr : ""}</div>${h}</div>`); }
       const faMeters = () => meter("Ritmo", Math.round(FA.pace)) + meter("Técnica", Math.round(FA.craft)) + meter("Regularidad", Math.round(FA.cons)) + meter("Reputación", Math.round(FA.rep)) + `<p class="mu">Fondos: €${FA.cash} M · Superlicencia: ${FA.sl} pts · Temporada ${FA.season} de ${FA.max}</p>`;
-      function faFx(e) { const out = []; for (const k in e) { if (k === "cash") FA.cash = Math.max(0, FA.cash + e[k]); else FA[k] = faClamp(FA[k] + e[k]); out.push(`<span class="ch ${e[k] > 0 ? "up" : "dn"}">${{ pace: "Ritmo", craft: "Técnica", cons: "Regularidad", rep: "Reputación", cash: "Fondos" }[k]} ${e[k] > 0 ? "+" : ""}${e[k]}</span>`); } return out.join(""); }
+      function faFx(e) { const out = []; for (const k in e) { if (k === "cash") FA.cash = rd2(FA.cash + e[k]); else FA[k] = faClamp(FA[k] + e[k]); out.push(`<span class="ch ${e[k] > 0 ? "up" : "dn"}">${{ pace: "Ritmo", craft: "Técnica", cons: "Regularidad", rep: "Reputación", cash: "Fondos" }[k]} ${e[k] > 0 ? "+" : ""}${e[k]}</span>`); } return out.join(""); }
 
       function faStart() {
         FA = { name: (($("#nm") && $("#nm").value) || "Piloto").trim(), season: 1, max: 2, yr: 2026, sl: 0, ex: 0, hist: [], nat: ($("#nt") && $("#nt").value) || window.__ntSel || "" };
@@ -10195,7 +10281,7 @@ function intro() {
       }
       function apply(e) {
         for (const k in e) {
-          if (k === "cash") S.cash = S.cash < 0 ? S.cash + e[k] : Math.max(0, S.cash + e[k]);
+          if (k === "cash") S.cash = rd2(S.cash + e[k]);
           else if (k === "car") S.boost += e[k];
           else if (k === "pt") {
             S.pt = e[k] > 0 ? 1 : 0;
@@ -10211,7 +10297,10 @@ function intro() {
           ok = Math.random() < c[1],
           e = {};
         for (const [k, v] of Object.entries(ok ? c[2] : c[3]))
-          e[k] = Math.round(v * (0.6 + Math.random() * 0.8)) || Math.sign(v);
+          if (k === "cash") {
+            const cv = rd2(v * (EVS[S.series] != null ? EVS[S.series] : 1) * (0.6 + Math.random() * 0.8));
+            if (cv) e[k] = cv;
+          } else e[k] = Math.round(v * (0.6 + Math.random() * 0.8)) || Math.sign(v);
         apply(e);
         R_(
           `${card()}<div class="pn"><p>${ok ? c[4] : c[5]}</p>${chips(e)}</div><button class="go" onclick="nextEv()">${S.mode === "full" ? "Clasificación y carrera" : evI === NEV - 1 ? "Correr la temporada" : "Continuar"}</button>`,
@@ -10223,7 +10312,7 @@ function intro() {
         evI < NEV ? hub() : devStep(run, 2);
       }
       const DRVB = { f4: 16, f3: 11, f2: 7, f1: 4, fe: 0 },
-        SPEC = { f4: 0.55, f3: 0.6, f2: 0.75 },
+        SPEC = { f4: 0.25, f3: 0.3, f2: 0.35 },
         eff = (v) => {
           const k = SPEC[S.series];
           if (!k) return v;
@@ -10233,7 +10322,7 @@ function intro() {
         };
       const rt = () =>
         cl(
-          (eff(S.car) + S.boost + SE.carN) * 0.5 +
+          (eff(S.car) + S.boost + SE.carN + (SE.test || 0)) * 0.5 +
             S.pace * 0.3 +
             S.craft * 0.15 +
             S.cons * 0.05 +
@@ -10501,9 +10590,9 @@ ${tRows}<button class="go" onclick="nextRound()">${SE.i >= N ? "Ver resumen de l
         if (S.sp) {
           const g = S.sp,
             ok = SPK[g.k]({ rank, pods, dnf, wins }, g.v);
-          if (ok) S.cash += Math.round(g.r * (1 + tpv("inc")));
+          if (ok) S.cash = rd2(S.cash + g.r * (1 + tpv("inc")));
           else S.rep = cl(S.rep - 2);
-          EX += `<div class="pn"><b>Patrocinador</b><br>${g.t}: ${ok ? "cumplido, cobrás €" + Math.round(g.r * (1 + tpv("inc"))) + " M." : "no se cumplió y la marca se va molesta."}</div>`;
+          EX += `<div class="pn"><b>Patrocinador</b><br>${g.t}: ${ok ? "cumplido, cobrás €" + rd2(g.r * (1 + tpv("inc"))) + " M." : "no se cumplió y la marca se va molesta."}</div>`;
           S.sp = null;
         }
         if (SE.mec)
@@ -10511,11 +10600,14 @@ ${tRows}<button class="go" onclick="nextRound()">${SE.i >= N ? "Ver resumen de l
         if (SE.pn)
           EX += `<div class="pn"><b>Comisarios</b><br>Sanciones esta temporada: ${SE.pn}. Puntos acumulados: ${S.pen}.</div>`;
         S.pen = Math.max(0, S.pen - 2);
-        const inc =
-          (S.sal || 0) + (S.bn || 0) * pods + (S.wb || 0) * wins - AG().fee;
-        S.cash = S.cash < 0 ? S.cash + inc : Math.max(0, S.cash + inc);
+        const seatDue =
+          S.seatFee && S.cy > 0 && !(S.cl && rank <= 3) ? S.seatFee : 0;
+        const inc = rd2(
+          (S.sal || 0) + (S.bn || 0) * pods + (S.wb || 0) * wins - AG().fee - seatDue,
+        );
+        S.cash = rd2(S.cash + inc);
         if (inc)
-          EX += `<div class="pn"><b>Contrato</b><br>Balance de sueldo, bonus y representante: ${inc > 0 ? "+" : ""}€${inc} M.</div>`;
+          EX += `<div class="pn"><b>Contrato</b><br>Balance de sueldo, bonus, representante${seatDue ? " y cuota del asiento (€" + seatDue + " M)" : ""}: ${inc > 0 ? "+" : ""}€${inc} M.</div>`;
         {
           const nT = Math.max(2, stF.T.length),
             cb = Math.round(
@@ -10526,10 +10618,10 @@ ${tRows}<button class="go" onclick="nextRound()">${SE.i >= N ? "Ver resumen de l
                 DFM(),
             );
           if (cb > 0) {
-            S.cash += cb;
+            if (!FSC[S.series]) S.cash = rd2(S.cash + cb);
             const tm3 = myTm();
             if (tm3) tm3[2] += Math.round(cb * 0.6);
-            EX += `<div class="pn"><b>Premio de constructores</b><br>Tu equipo terminó P${cr} en constructores: bonus de €${cb} M para vos y más fondos para el desarrollo del auto.</div>`;
+            EX += `<div class="pn"><b>Premio de constructores</b><br>Tu equipo terminó P${cr} en constructores: ${FSC[S.series] ? "el premio va al presupuesto del equipo, no a tu bolsillo." : "bonus de €" + cb + " M para vos y más fondos para el desarrollo del auto."}</div>`;
           }
         }
         S.rep = cl(
@@ -10557,7 +10649,9 @@ ${tRows}<button class="go" onclick="nextRound()">${SE.i >= N ? "Ver resumen de l
           S.paid--;
           EX += `<div class="pn"><b>Piloto de pago</b><br>Tu aporte económico ayudó al equipo esta temporada.</div>`;
         }
-        S.cash += Math.round(X.pay * (0.6 + S.rep / 100) * (1 + tpv("inc")));
+        /* ingreso personal pasivo (imagen/patrocinio): no existe en F4/F3/F2 y se reduce en F1/FE */
+        if (!FSC[S.series])
+          S.cash = rd2(S.cash + Math.round(X.pay * (0.6 + S.rep / 100) * (1 + tpv("inc")) * 0.25));
         if (S.cash < 0) {
           const it = Math.max(1, Math.ceil(-S.cash * 0.1));
           S.cash -= it;
@@ -10623,8 +10717,67 @@ ${objBlock(OB)}<h3>Resultados carrera por carrera</h3><div class="strip">${res
 ${teamRows(8)}${vizBlock()}${EX}<h3>Evolución</h3>${chips({ pace: d.pace, craft: d.craft, cons: d.cons, rep: d.rep, cash: d.cash })}<br>${trBlock(nt)}
 <button class="go" onclick="offers()">${a >= 41 ? "Ver mi legado" : "Ver ofertas de contrato"}</button>`);
       }
+      /* ===== v1.47: sin fondos para la próxima temporada => patrocinadores o retiro ===== */
+      let BKC = null,
+        BKX = [];
+      const brokeNeed = () => {
+        const rk = typeof rep_ === "object" && rep_ ? rep_.rank : 99,
+          cont = S.cy > 0 && !(S.cl && rk <= 3);
+        if (cont) return S.seatFee && S.cash < 0 ? rd2(-S.cash) : 0;
+        const fl = FSC[S.series] ? rd2(3 * FSC[S.series]) : 0;
+        return fl && S.cash < fl ? rd2(fl - S.cash) : 0;
+      };
+      function brokeScreen(need) {
+        const T = S.bkT && S.bkT.s === S.season ? S.bkT : (S.bkT = { s: S.season, n: 0, msg: "" }),
+          left = 3 - T.n,
+          ref = Math.max(S.seatFee || 0, FSC[S.series] ? 3 * FSC[S.series] : 5, 0.1),
+          ag = (S.ag || 0) * 0.05 - (DIF - 1) * 0.08,
+          mul = 1 + AG().spon;
+        BKX = [
+          { t: "Empresa local", d: "Un comercio de tu zona aporta poco, pero casi siempre dice que sí.", a: rd2(ref * 0.6 * mul), p: cl(0.72 + (S.rep - 40) / 300 + ag, 0.3, 0.92) },
+          { t: "Empresa regional", d: "Una compañía conocida de tu región: más dinero, menos seguro.", a: rd2(ref * 1.2 * mul), p: cl(0.48 + (S.rep - 40) / 200 + ag, 0.12, 0.85) },
+          { t: "Marca grande", d: "Una marca nacional o internacional. Mucho dinero, pero casi nunca apuestan por pilotos poco conocidos.", a: rd2(ref * 2.5 * mul), p: cl(0.18 + (S.rep - 50) / 150 + ag, 0.04, 0.6) },
+        ];
+        col();
+        R_(
+          `${card()}<h2>Sin fondos para la próxima temporada</h2><p class="mu">Tus fondos: €${S.cash} M. Te faltan <b>€${need} M</b> para costear el asiento. Sin dinero no podés seguir corriendo: o conseguís un patrocinador, o te retirás.</p>${T.msg || ""}${
+            left > 0
+              ? `<p class="mu">Intentos de buscar patrocinio esta temporada: ${left}.</p>${BKX.map((o, i) => `<button class="cb" onclick="brokeTry(${i})"><b>${o.t}</b> · €${o.a} M<br><span class="mu">${o.d} · ${pl(o.p)}</span></button>`).join("")}`
+              : `<div class="pn">Ya no te quedan intentos de conseguir patrocinio esta temporada.</div>`
+          }<button class="cb" onclick="retire()"><b>Retirarme</b><br><span class="mu">Cerrar tu carrera como piloto.</span></button>${
+            BKC && BKC.after === "cSign()" ? `<button class="lk" style="margin-left:0" onclick="offers()">Volver a las ofertas</button>` : ""
+          }`,
+        );
+        window.scrollTo(0, 0);
+      }
+      function brokeTry(i) {
+        const T = S.bkT,
+          o = BKX[i];
+        if (!T || !o || T.n >= 3) return;
+        T.n++;
+        if (Math.random() < o.p) {
+          S.cash = rd2(S.cash + o.a);
+          if (i === 2) S.rep = cl(S.rep + 1);
+          T.msg = `<div class="pn"><b>${o.t}: aceptan.</b> Entran €${o.a} M.</div>`;
+        } else {
+          if (i === 2) S.rep = cl(S.rep - 1);
+          T.msg = `<div class="pn"><b>${o.t}: te dicen que no.</b> No hay trato esta vez.</div>`;
+        }
+        const need = BKC.need();
+        if (need > 0) return brokeScreen(need);
+        S.bkT = null;
+        R_(`${card()}<h2>¡Conseguiste los fondos!</h2>${T.msg}<p class="mu">Ya podés costear la próxima temporada. Tus fondos: €${S.cash} M.</p><button class="go" onclick="${BKC.after}">Continuar</button>`);
+        window.scrollTo(0, 0);
+      }
       function offers() {
         if (S.age >= 41) return retire();
+        {
+          const bn = brokeNeed();
+          if (bn > 0) {
+            BKC = { need: brokeNeed, after: "offers()" };
+            return brokeScreen(bn);
+          }
+        }
         if (S.cy > 0 && !(S.cl && rep_.rank <= 3)) {
           S.cy--;
           S.season++;
@@ -10785,6 +10938,8 @@ ${out
         }
         S.paid = 0;
         S.payNew = window._pay ? 1 : 0;
+        S.seatAmt = window._pay ? window._seatFee || 0 : 0;
+        window._seatFee = 0;
         window._pay = 0;
         S.series = o.se;
         S.team = o.n;
@@ -10819,32 +10974,32 @@ ${role ? `<div class="pn"><b>Después de las pistas</b><br>${EPI(role, T, sc)}</
         const N = CAL[S.series].length,
           h = S.hist[S.hist.length - 1],
           o = [
-            { k: "wins", v: 3, t: "Ganar 3 carreras", r: Math.round(38 * m) },
-            { k: "pods", v: 6, t: "Lograr 6 podios", r: Math.round(28 * m) },
+            { k: "wins", v: 3, t: "Ganar 3 carreras", r: rd2(38 * m) },
+            { k: "pods", v: 6, t: "Lograr 6 podios", r: rd2(28 * m) },
             {
               k: "dnf",
               v: 0,
               t: "No abandonar ninguna carrera",
-              r: Math.round(24 * m),
+              r: rd2(24 * m),
             },
             {
               k: "rank",
               v: 3,
               t: "Terminar en el podio del campeonato",
-              r: Math.round(40 * m),
+              r: rd2(40 * m),
             },
-            { k: "rank", v: 1, t: "Ser campeón", r: Math.round(85 * m) },
+            { k: "rank", v: 1, t: "Ser campeón", r: rd2(85 * m) },
             {
               k: "rank",
               v: 5,
               t: "Terminar en el top 5",
-              r: Math.round(26 * m),
+              r: rd2(26 * m),
             },
             {
               k: "pods",
               v: 1,
               t: "Subir al podio al menos una vez",
-              r: Math.round(8 * m),
+              r: rd2(8 * m),
             },
           ];
         if (h && h.rank > 1)
@@ -10852,7 +11007,7 @@ ${role ? `<div class="pn"><b>Después de las pistas</b><br>${EPI(role, T, sc)}</
             k: "rank",
             v: h.rank - 1,
             t: "Mejorar tu puesto del año pasado (P" + h.rank + ")",
-            r: Math.round(22 * m),
+            r: rd2(22 * m),
           });
         return o
           .filter(

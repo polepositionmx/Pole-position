@@ -102,7 +102,7 @@
   const save = () => { try { typeof svWrite === "function" && svWrite(0); } catch (e) {} };
   function pay(d) {
     if (!d) return;
-    S.cash = Math.max(0, Math.round(S.cash + d)); SESSION += d; CAS().net = (CAS().net || 0) + d; bal(); save();
+    S.cash = Math.round((S.cash + d) * 100) / 100; SESSION += d; CAS().net = (CAS().net || 0) + d; bal(); save();
   }
   function bal() {
     const e = q("#casbal"); if (!e) return;
